@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { encodingOf, FaderLearner, JogLearner } from '../src/input/learn';
+import { encodingOf, FaderLearner, JogLearner, PlayLearner } from '../src/input/learn';
 import { MidiInput, parseMidi, relDelta } from '../src/input/midi';
-import { mapFromPreset, presetFor, PRESETS } from '../src/input/presets';
+import { mapFromPreset, presetFor, PRESETS, withPresetPlay } from '../src/input/presets';
 import { MAP_VERSION, STROKE_TURNS, type ControllerMap } from '../src/input/types';
 
 const cc = (ch: number, n: number, v: number) => new Uint8Array([0xb0 | ch, n, v]);
@@ -160,5 +160,51 @@ describe('MidiInput', () => {
       last = f;
     }
     expect(last).toBeGreaterThan(0.99);
+  });
+});
+
+describe('play buttons', () => {
+  const send = (target: EventTarget, data: number[]) =>
+    target.dispatchEvent(Object.assign(new Event('midimessage'), { data: new Uint8Array(data) }));
+
+  it('either deck\'s Play press fires onPlay once; release, touch and other notes do not', () => {
+    const map = mapFromPreset(presetFor('DDJ-FLX4')!);
+    const dev = new EventTarget();
+    const m = new MidiInput(dev as unknown as MIDIInput, map);
+    let n = 0;
+    m.onPlay = () => n++;
+    send(dev, [0x90, 0x0b, 127]); // deck 1 play
+    send(dev, [0x90, 0x0b, 0]); // release (note on, velocity 0)
+    send(dev, [0x91, 0x0b, 127]); // deck 2 play
+    send(dev, [0x81, 0x0b, 0]); // release (note off)
+    send(dev, [0x90, 0x36, 127]); // touch
+    send(dev, [0x90, 0x47, 127]); // shift + play: not play
+    expect(n).toBe(2);
+  });
+
+  it('every preset has a Play note on each of its two deck channels', () => {
+    for (const p of PRESETS) {
+      const chs = new Set(p.jog.decks.map((d) => d.ch));
+      expect(p.play?.length, p.name).toBe(2);
+      expect(new Set(p.play!.map((x) => x.ch)), p.name).toEqual(chs);
+    }
+  });
+
+  it('a map saved before Play buttons existed gets them from its preset', () => {
+    const { play: _drop, ...old } = mapFromPreset(presetFor('Inpulse 500')!);
+    expect(withPresetPlay(old).play).toEqual([{ ch: 1, note: 7 }, { ch: 2, note: 7 }]);
+    const learned: ControllerMap = { ...old, preset: undefined };
+    expect(withPresetPlay(learned).play).toBeUndefined();
+  });
+
+  it('PlayLearner takes the first two different presses, skipping touch notes', () => {
+    const l = new PlayLearner([{ ch: 0, note: 0x36 }]);
+    const note = (ch: number, n: number, v = 127) => parseMidi(new Uint8Array([0x90 | ch, n, v]))!;
+    expect(l.feed(note(0, 0x36))).toBe(false); // touch
+    expect(l.feed(note(0, 0x0b))).toBe(true);
+    expect(l.feed(note(0, 0x0b, 0))).toBe(false); // release
+    expect(l.feed(note(0, 0x0b))).toBe(false); // same button again
+    expect(l.feed(note(1, 0x0b))).toBe(true);
+    expect(l.found).toEqual([{ ch: 0, note: 0x0b }, { ch: 1, note: 0x0b }]);
   });
 });

@@ -1,9 +1,13 @@
 import type { Clock } from '../music/clock';
+import type { Groove } from './grooves';
 
 /**
  * All sound: the metronome (kick + hat) and the scratch voice, a looping
  * "ahh" sample whose speed follows the record and volume follows the fader.
  */
+
+/** Volume of the backing music bus. */
+const MUSIC_LEVEL = 0.8;
 export class AudioEngine {
   readonly ctx: AudioContext;
   private master: GainNode;
@@ -11,7 +15,8 @@ export class AudioEngine {
   private voice: { fwd: GainNode; rev: GainNode; srcs: AudioBufferSourceNode[] } | null = null;
   private sample: { fwd: AudioBuffer; rev: AudioBuffer } | null = null;
   private timer = 0;
-  private nextBeat = 0;
+  private nextStep = 0;
+  private music: GainNode | null = null;
 
   // record speed tracking
   private lastPos = 0;
@@ -104,32 +109,6 @@ export class AudioEngine {
     this.voice.rev.gain.setTargetAtTime(this.vel < 0 ? level : 0, t, 0.008);
   }
 
-  private kick(t: number, accent: boolean) {
-    const o = this.ctx.createOscillator();
-    const g = this.ctx.createGain();
-    o.frequency.setValueAtTime(accent ? 160 : 140, t);
-    o.frequency.exponentialRampToValueAtTime(40, t + 0.12);
-    g.gain.setValueAtTime(0.7, t);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
-    o.connect(g).connect(this.master);
-    o.start(t);
-    o.stop(t + 0.25);
-  }
-
-  private hat(t: number) {
-    const s = this.ctx.createBufferSource();
-    const f = this.ctx.createBiquadFilter();
-    const g = this.ctx.createGain();
-    s.buffer = this.noise;
-    f.type = 'highpass';
-    f.frequency.value = 7000;
-    g.gain.setValueAtTime(0.12, t);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
-    s.connect(f).connect(g).connect(this.master);
-    s.start(t);
-    s.stop(t + 0.06);
-  }
-
   private click(t: number, high: boolean) {
     const o = this.ctx.createOscillator();
     const g = this.ctx.createGain();
@@ -141,28 +120,187 @@ export class AudioEngine {
     o.stop(t + 0.06);
   }
 
+  private snare(t: number, ghost: boolean) {
+    const out = this.music!;
+    const s = this.ctx.createBufferSource();
+    const f = this.ctx.createBiquadFilter();
+    const g = this.ctx.createGain();
+    s.buffer = this.noise;
+    f.type = 'bandpass';
+    f.frequency.value = 1800;
+    f.Q.value = 0.7;
+    const v = ghost ? 0.08 : 0.38;
+    g.gain.setValueAtTime(v, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + (ghost ? 0.06 : 0.16));
+    s.connect(f).connect(g).connect(out);
+    s.start(t);
+    s.stop(t + 0.18);
+    if (ghost) return;
+    const o = this.ctx.createOscillator();
+    const og = this.ctx.createGain();
+    o.frequency.setValueAtTime(220, t);
+    o.frequency.exponentialRampToValueAtTime(160, t + 0.08);
+    og.gain.setValueAtTime(0.25, t);
+    og.gain.exponentialRampToValueAtTime(0.001, t + 0.1);
+    o.connect(og).connect(out);
+    o.start(t);
+    o.stop(t + 0.12);
+  }
+
+  private hihat(t: number, open: boolean, accent: boolean) {
+    const s = this.ctx.createBufferSource();
+    const f = this.ctx.createBiquadFilter();
+    const g = this.ctx.createGain();
+    s.buffer = this.noise;
+    f.type = 'highpass';
+    f.frequency.value = 7500;
+    const len = open ? 0.09 : 0.035;
+    g.gain.setValueAtTime(accent ? 0.11 : 0.06, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + len);
+    s.connect(f).connect(g).connect(this.music!);
+    s.start(t);
+    s.stop(t + len + 0.01);
+  }
+
+  private bassNote(t: number, semis: number, dur: number) {
+    const o = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    o.type = 'triangle';
+    o.frequency.value = 55 * 2 ** (semis / 12);
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.32, t + 0.01);
+    g.gain.setTargetAtTime(0, t + dur * 0.8, 0.04);
+    o.connect(g).connect(this.music!);
+    o.start(t);
+    o.stop(t + dur + 0.3);
+  }
+
+  /** Soft electric-piano-like chord: sines with a slow fade. */
+  private chord(t: number, root: number, tones: number[], dur: number) {
+    for (const tone of tones) {
+      const o = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      o.type = 'sine';
+      o.frequency.value = 55 * 2 ** ((root + tone) / 12);
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(0.045, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.002, t + dur);
+      o.connect(g).connect(this.music!);
+      o.start(t);
+      o.stop(t + dur + 0.05);
+    }
+  }
+
+  private kickTo(t: number, accent: boolean) {
+    const o = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    o.frequency.setValueAtTime(accent ? 150 : 135, t);
+    o.frequency.exponentialRampToValueAtTime(42, t + 0.12);
+    g.gain.setValueAtTime(0.75, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+    o.connect(g).connect(this.music!);
+    o.start(t);
+    o.stop(t + 0.32);
+  }
+
+  /** Music volume, 0..1. */
+  setMusicLevel(v: number): void {
+    this.music ??= this.makeMusicBus();
+    this.music.gain.setTargetAtTime(v, this.ctx.currentTime, 0.02);
+  }
+
+  private makeMusicBus() {
+    const g = this.ctx.createGain();
+    g.gain.value = MUSIC_LEVEL;
+    g.connect(this.master);
+    return g;
+  }
+
   /**
-   * Look-ahead scheduler: every 25 ms, queue the beats of the next 120 ms.
-   * Count-in beats (song time < 0) click; the run plays kick + hat.
+   * Look-ahead scheduler: every 25 ms, queue the 16th steps of the next 120 ms.
+   * Count-in (song time < 0) clicks on each beat; after that the groove plays
+   * and loops with no end until stopBeat().
    */
-  startBeat(clock: Clock, bpm: number, fromBeat: number, untilBeat: number, drums: boolean): void {
+  startBeat(clock: Clock, bpm: number, countInBeats: number, groove: Groove): void {
     this.stopBeat();
+    this.music ??= this.makeMusicBus();
+    this.music.gain.cancelScheduledValues(this.ctx.currentTime);
+    this.music.gain.setValueAtTime(MUSIC_LEVEL, this.ctx.currentTime);
+    this.nextStep = -countInBeats * 4;
+    this.runBeat(clock, 60 / bpm / 4, groove);
+  }
+
+  /**
+   * Pause: freeze all sound and time. Suspending the AudioContext stops its
+   * clock, so the song clock (built on it) stops at the same instant too.
+   */
+  async pauseBeat(): Promise<void> {
+    this.stopBeat();
+    if (this.music) {
+      // Steps already queued (up to 120 ms ahead) would sound on resume, out
+      // of place: keep the music silent until the song carries on.
+      this.music.gain.cancelScheduledValues(this.ctx.currentTime);
+      this.music.gain.setValueAtTime(0, this.ctx.currentTime);
+    }
+    await this.ctx.suspend();
+  }
+
+  /**
+   * Resume after pauseBeat(): the song clock is set so that song time `at`
+   * comes after `leadBeats` beats of count-in clicks, then the groove carries
+   * on from there.
+   */
+  async resumeBeat(clock: Clock, bpm: number, groove: Groove, at: number, leadBeats: number): Promise<void> {
+    await this.ctx.resume();
     const beat = 60 / bpm;
-    this.nextBeat = fromBeat;
+    const step = beat / 4;
+    // Only now: currentTime moves again once the context runs.
+    clock.resumeAt(at, leadBeats * beat);
+    for (let k = 0; k < leadBeats; k++) this.click(clock.toCtx(at - (leadBeats - k) * beat), k === 0);
+    this.music ??= this.makeMusicBus();
+    this.music.gain.setValueAtTime(MUSIC_LEVEL, clock.toCtx(at) - 0.005);
+    this.nextStep = Math.ceil(at / step - 1e-6);
+    this.runBeat(clock, step, groove);
+  }
+
+  private runBeat(clock: Clock, step: number, groove: Groove) {
+    clearInterval(this.timer);
     const tick = () => {
-      while (this.nextBeat < untilBeat && this.nextBeat * beat < clock.now() + 0.12) {
-        const b = this.nextBeat;
-        const at = clock.toCtx(b * beat);
-        if (b < 0) this.click(at, b % 4 === 0);
-        else if (drums) {
-          this.kick(at, b % 4 === 0);
-          this.hat(clock.toCtx((b + 0.5) * beat));
+      while (this.nextStep * step < clock.now() + 0.12) {
+        const n = this.nextStep++;
+        if (n < 0) {
+          if (n % 4 === 0) this.click(clock.toCtx(n * step), n % 16 === 0);
+          continue;
         }
-        this.nextBeat++;
+        this.playStep(clock, n, step, groove);
       }
     };
     tick();
     this.timer = window.setInterval(tick, 25);
+  }
+
+  private playStep(clock: Clock, n: number, step: number, gr: Groove) {
+    const i = n % 32;
+    const beatStart = n % 4 === 0;
+    if (gr.id === 'click') {
+      if (beatStart) this.click(clock.toCtx(n * step), n % 16 === 0);
+      return;
+    }
+    if (gr.id === 'off') return;
+    // swing pushes the off 16ths (e and a) a little late
+    const late = n % 2 === 1 ? gr.swing * step : 0;
+    const t = clock.toCtx(n * step + late);
+    if (gr.kick[i] === 'x') this.kickTo(t, i % 16 === 0);
+    if (gr.snare[i] === 'x' || gr.snare[i] === 'o') this.snare(t, gr.snare[i] === 'o');
+    if (gr.open?.[i] === 'x') this.hihat(t, true, false);
+    else if (gr.hat[i] === 'x') this.hihat(t, false, n % 4 === 0);
+    const bar = i < 16 ? 0 : 1;
+    if (gr.roots && gr.bass?.[i] === 'x') {
+      let len = 1;
+      while (i + len < 32 && gr.bass[i + len] === '.' && len < 6) len++;
+      this.bassNote(t, gr.roots[bar], len * step);
+    }
+    if (gr.roots && gr.chord && i % 16 === 0) this.chord(t, gr.roots[bar], gr.chord, 16 * step);
   }
 
   stopBeat(): void {

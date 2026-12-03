@@ -4,7 +4,7 @@ import type { Stroke } from '../music/patterns';
 export type Judgement = 'perfect' | 'good' | 'miss';
 
 /** How far (s) a move may be from its target and still be matched to it. */
-export const MATCH_WINDOW = 0.15;
+export const MATCH_WINDOW = 0.18;
 
 /**
  * Decide how good one hit was.
@@ -25,7 +25,11 @@ export interface StrokeResult {
   deltaMs: number | null;
   /** Share of the stroke (0..1) where the fader was where it should be. null until the stroke is over. */
   faderScore: number | null;
+  /** Missed because the move nearest the note went the other way. */
+  wrongWay: boolean;
 }
+
+const emptyResult = (): StrokeResult => ({ judgement: null, deltaMs: null, faderScore: null, wrongWay: false });
 
 export interface Summary {
   total: number;
@@ -41,15 +45,50 @@ export interface Summary {
   leakySilent: number;
   /** Sound strokes where the fader was closed. */
   mutedSound: number;
+  /** Notes missed by moving the wrong way (a push where a pull was due, or back). */
+  wrongWay: number;
   bestCombo: number;
 }
 
-/** Minimum move (in strokes) that counts as a real push or pull. */
-const MOVE = 0.1;
+/**
+ * Minimum move (in strokes) that counts as a real push or pull: 0.05 of a
+ * quarter turn is about 4.5° of jog. Small on purpose: how far to turn is
+ * the player's choice, only timing and direction are scored.
+ */
+const MOVE = 0.05;
+/**
+ * A move is seen only once it has gone MOVE far, which for a small, slow move
+ * can be well after it began (its onset time is still the real start). So a
+ * stroke is called a miss this much later than the match window.
+ */
+const DETECT_GRACE = 0.25;
+/**
+ * How long (s) to wait after a candidate move before trusting that no move
+ * nearer the note is still coming (a move is seen a little after it starts).
+ */
+const SETTLE = 0.06;
 /** Smaller changes are treated as noise. */
 const EPS = 0.01;
 /** No movement for this long (s) = the hand stopped. */
 const REST = 0.07;
+
+/** One push or pull the player made: from its onset until it turned or stopped. */
+interface Move {
+  dir: 1 | -1;
+  t0: number;
+  /** Infinity while the move is still going. */
+  t1: number;
+  /** Already credited to a note (one move = one note). */
+  used: boolean;
+}
+
+/** A move that could be the one meant for a note, and how far from it (s). */
+interface Candidate {
+  move: Move;
+  dist: number;
+  /** Began before the window and was still going when the note arrived. */
+  held: boolean;
+}
 
 /**
  * Turns the stream of input samples into stroke onsets and matches them
@@ -61,6 +100,11 @@ export class Scorer {
   bestCombo = 0;
   /** Called when a stroke gets its timing judgement (hit or miss). */
   onJudge: ((index: number, r: StrokeResult) => void) | null = null;
+  /**
+   * Called for every move the player makes (`t` = when it began) with note
+   * null, then again with the note's index once it is credited to one.
+   */
+  onMove: ((dir: 1 | -1, t: number, note: number | null) => void) | null = null;
 
   // onset detector state
   private dir: 0 | 1 | -1 = 0;
@@ -68,21 +112,49 @@ export class Scorer {
   private extT = 0;
   private leaveT: number | null = null;
   private lastPos = 0;
+  /** Where the record was when it last moved by more than EPS (rest detection). */
+  private restRef = 0;
   private lastMoveT = -Infinity;
   private started = false;
+  /** Strokes before this index are fully scored; the loops below start here. */
+  private open = 0;
+  /** Recent moves (older ones are dropped). */
+  private moves: Move[] = [];
 
   constructor(
     private strokes: Stroke[],
     private samples: Sample[],
   ) {
-    this.results = strokes.map(() => ({ judgement: null, deltaMs: null, faderScore: null }));
+    this.results = strokes.map(emptyResult);
+  }
+
+  /** Add more target strokes (the next loop of an endless run). Must come after the ones already there. */
+  add(more: Stroke[]): void {
+    for (const st of more) {
+      this.strokes.push(st);
+      this.results.push(emptyResult());
+    }
+  }
+
+  /**
+   * Start reading moves afresh from this sample (after a pause): where the
+   * record is now becomes the resting point, so whatever the hand did while
+   * paused is not taken as a move.
+   */
+  resync(s: Sample): void {
+    this.endMove(s.t);
+    this.dir = 0;
+    this.ext = this.lastPos = this.restRef = s.pos;
+    this.extT = this.lastMoveT = s.t;
+    this.leaveT = null;
+    this.started = true;
   }
 
   /** Feed every new sample, in time order. */
   feed(s: Sample): void {
     if (!this.started) {
       this.started = true;
-      this.ext = this.lastPos = s.pos;
+      this.ext = this.lastPos = this.restRef = s.pos;
       this.extT = this.lastMoveT = s.t;
       return;
     }
@@ -111,22 +183,31 @@ export class Scorer {
       this.extT = s.t;
     }
 
-    if (Math.abs(s.pos - this.lastPos) > EPS / 2) this.lastMoveT = s.t;
+    // Compare with a reference point, not the previous sample: a slow, small
+    // move changes very little between two samples but is still moving.
+    if (Math.abs(s.pos - this.restRef) > EPS) {
+      this.lastMoveT = s.t;
+      this.restRef = s.pos;
+    }
     this.lastPos = s.pos;
   }
 
   /** Call every frame: closes strokes whose time has passed. */
   update(now: number): void {
     this.checkRest(now);
-    this.strokes.forEach((st, i) => {
+    this.decide(now);
+    for (let i = this.open; i < this.strokes.length; i++) {
+      const st = this.strokes[i];
+      if (st.t0 + MATCH_WINDOW + DETECT_GRACE >= now) break;
       const r = this.results[i];
-      if (r.judgement === null && now > st.t0 + MATCH_WINDOW) {
+      if (r.judgement === null) {
         r.judgement = 'miss';
         this.combo = 0;
         this.onJudge?.(i, r);
       }
       if (r.faderScore === null && now > st.t1) r.faderScore = this.faderScore(st);
-    });
+      if (r.faderScore !== null && i === this.open) this.open++;
+    }
   }
 
   summary(): Summary {
@@ -160,37 +241,94 @@ export class Scorer {
       faderPct: 100 * avg(faders),
       leakySilent,
       mutedSound,
+      wrongWay: this.results.filter((r) => r.wrongWay).length,
       bestCombo: this.bestCombo,
     };
   }
 
   private checkRest(t: number) {
     if (this.dir !== 0 && t - this.lastMoveT > REST) {
+      this.endMove(this.lastMoveT);
       this.dir = 0;
       this.ext = this.lastPos;
       this.leaveT = null;
     }
   }
 
-  private onset(dir: 1 | -1, t: number) {
-    let best = -1;
-    let bestDist = Infinity;
-    this.strokes.forEach((st, i) => {
-      if (st.dir !== dir || this.results[i].judgement !== null) return;
-      const dist = Math.abs(t - st.t0);
-      if (dist <= MATCH_WINDOW && dist < bestDist) {
-        best = i;
-        bestDist = dist;
-      }
-    });
-    if (best < 0) return; // a move with no target near it: ignored
+  private endMove(t: number) {
+    const m = this.moves[this.moves.length - 1];
+    if (m && m.t1 === Infinity) m.t1 = Math.max(m.t0, t);
+  }
 
-    const r = this.results[best];
-    r.deltaMs = Math.round((t - this.strokes[best].t0) * 1000);
+  /**
+   * Judge each note by the move nearest to it, whichever way that move goes.
+   *
+   * If a move began before the window and was still going when the note
+   * arrived ("held"), that is what the hand was doing at the note, and it
+   * decides (players start a little early to get there in time; it counts as
+   * the earliest allowed hit). Otherwise the move that began nearest the note,
+   * within MATCH_WINDOW, decides. If it went the note's way, it is a hit; if
+   * not, the note is missed the wrong way. So a push where a pull is due is
+   * caught even when the hand pulled back just before it.
+   *
+   * A move that began early is only trusted once as much time has passed
+   * after the note (plus SETTLE): until then a nearer move could still come.
+   */
+  private decide(now: number) {
+    while (this.moves.length && this.moves[0].t1 < now - 2) this.moves.shift();
+    for (let i = this.open; i < this.strokes.length; i++) {
+      const st = this.strokes[i];
+      if (st.t0 - MATCH_WINDOW > now) break;
+      if (this.results[i].judgement !== null) continue;
+      const c = this.nearest(st);
+      if (!c) continue;
+      const wait = c.held || c.move.t0 >= st.t0 ? 0 : c.dist;
+      if (now < st.t0 + wait + SETTLE) continue;
+      if (c.move.dir === st.dir) this.hit(i, c.move, c.held ? -MATCH_WINDOW : c.move.t0 - st.t0);
+      else this.wrong(i, c.move.t0 - st.t0);
+    }
+  }
+
+  private nearest(st: Stroke): Candidate | null {
+    let best: Candidate | null = null;
+    for (const m of this.moves) {
+      if (m.used) continue;
+      const d = m.t0 - st.t0;
+      // Only one move can be going at the note's time; it decides.
+      if (d < -MATCH_WINDOW && m.t1 > st.t0) return { move: m, dist: MATCH_WINDOW, held: true };
+      if (Math.abs(d) > MATCH_WINDOW) continue;
+      const c: Candidate = { move: m, dist: Math.abs(d), held: false };
+      // Nearer wins; on a tie, the move going the note's way.
+      if (!best || c.dist < best.dist || (c.dist === best.dist && m.dir === st.dir && best.move.dir !== st.dir)) best = c;
+    }
+    return best;
+  }
+
+  private hit(i: number, m: Move, delta: number) {
+    m.used = true;
+    const r = this.results[i];
+    r.deltaMs = Math.round(delta * 1000);
     r.judgement = judge(r.deltaMs);
     if (r.judgement === 'miss') this.combo = 0;
     else this.bestCombo = Math.max(this.bestCombo, ++this.combo);
-    this.onJudge?.(best, r);
+    this.onJudge?.(i, r);
+    this.onMove?.(m.dir, m.t0, i);
+  }
+
+  /** The move nearest the note went the other way. It stays free for its own note. */
+  private wrong(i: number, delta: number) {
+    const r = this.results[i];
+    r.deltaMs = Math.round(delta * 1000);
+    r.judgement = 'miss';
+    r.wrongWay = true;
+    this.combo = 0;
+    this.onJudge?.(i, r);
+  }
+
+  private onset(dir: 1 | -1, t: number) {
+    this.endMove(t);
+    this.moves.push({ dir, t0: t, t1: Infinity, used: false });
+    this.onMove?.(dir, t, null);
   }
 
   /** Time-weighted share of the stroke where the fader matched (open for sound, closed for silent). */

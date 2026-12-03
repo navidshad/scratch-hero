@@ -23,12 +23,15 @@ export interface Preset {
   jog: { decks: { ch: number; cc: number[] }[]; encoding: JogEncoding; ticksPerTurn: number };
   /** Touch sensor notes, per deck. Empty = the controller has none. */
   touch: { ch: number; note: number }[];
+  /** Play button notes, per deck. Missing = not confirmed from the mapping: learned by hand. */
+  play?: { ch: number; note: number }[];
 }
 
 /** The same CCs (and touch notes) on several deck channels. */
 const decks = (chs: number[], cc: number[]) => chs.map((ch) => ({ ch, cc }));
 const touches = (chs: number[], notes: number[]) => chs.flatMap((ch) => notes.map((note) => ({ ch, note })));
 
+// Play buttons (all presets): the note bound to [ChannelN] play in each Mixxx mapping.
 // Pioneer: 0x22 top (vinyl mode), 0x23 top (vinyl mode off), 0x21 side ring.
 const PIONEER_FADER = { ch: 6, cc: 0x1f, lsb: 0x3f };
 const pioneer = (name: string, match: RegExp, ticksPerTurn: number, notes = [0x36]): Preset => ({
@@ -37,6 +40,7 @@ const pioneer = (name: string, match: RegExp, ticksPerTurn: number, notes = [0x3
   fader: PIONEER_FADER,
   jog: { decks: decks([0, 1], [0x21, 0x22, 0x23]), encoding: 'offset64', ticksPerTurn },
   touch: touches([0, 1], notes),
+  play: touches([0, 1], [0x0b]),
 });
 
 // Numark: one jog CC (6) per deck, two's complement, touch on note 6.
@@ -46,6 +50,7 @@ const numark = (name: string, match: RegExp, ticksPerTurn: number, hasTouch = tr
   fader: { ch: 15, cc: 0x08, lsb: null },
   jog: { decks: decks([0, 1], [0x06]), encoding: 'twos', ticksPerTurn },
   touch: hasTouch ? touches([0, 1], [0x06]) : [],
+  play: touches([0, 1], [0x00]),
 });
 
 // Hercules: decks on channels 1 and 2, CC 10 top + CC 9 side, touch on note 8.
@@ -55,6 +60,7 @@ const hercules = (name: string, match: RegExp, ticksPerTurn: number): Preset => 
   fader: { ch: 0, cc: 0x00, lsb: null },
   jog: { decks: decks([1, 2], [0x09, 0x0a]), encoding: 'twos', ticksPerTurn },
   touch: touches([1, 2], [0x08]),
+  play: touches([1, 2], [0x07]),
 });
 
 export const PRESETS: Preset[] = [
@@ -69,6 +75,7 @@ export const PRESETS: Preset[] = [
     fader: { ch: 15, cc: 0x08, lsb: null },
     jog: { decks: decks([0, 1], [0x06]), encoding: 'twos', ticksPerTurn: 605 },
     touch: touches([0, 1], [0x06]),
+    play: touches([0, 1], [0x00]),
   },
   {
     // Deck 2 is on channel 2 (channel 1 is deck 3). The mapping lists two
@@ -78,6 +85,7 @@ export const PRESETS: Preset[] = [
     fader: null,
     jog: { decks: decks([0, 2], [0x51, 0x52]), encoding: 'offset64', ticksPerTurn: 600 },
     touch: touches([0, 2], [0x51, 0x56]),
+    play: touches([0, 2], [0x43]),
   },
   {
     // The crossfader is not in the mapping (it is handled in hardware): learned by hand.
@@ -86,6 +94,7 @@ export const PRESETS: Preset[] = [
     fader: null,
     jog: { decks: decks([0, 1], [0x06]), encoding: 'twos', ticksPerTurn: 894 },
     touch: touches([0, 1], [0x06]),
+    play: touches([0, 1], [0x00]),
   },
   numark('Numark Mixtrack Pro FX', /Mixtrack\s*Pro\s*FX/i, 1024),
   numark('Numark Mixtrack Platinum FX', /Mixtrack\s*Platinum\s*FX/i, 1024),
@@ -98,6 +107,7 @@ export const PRESETS: Preset[] = [
     fader: { ch: 0, cc: 0x07, lsb: null },
     jog: { decks: decks([1, 2], [0x11]), encoding: 'twos', ticksPerTurn: 1200 },
     touch: touches([1, 2], [0x0c]),
+    play: touches([1, 2], [0x01]),
   },
   hercules('Hercules DJControl Inpulse 200', /Inpulse\s*200(?!\s*MK)/i, 248),
   hercules('Hercules DJControl Inpulse 300', /Inpulse\s*300(?!\s*MK)/i, 248),
@@ -120,6 +130,14 @@ export function mapFromPreset(p: Preset): ControllerMap {
     fader: p.fader && { ...p.fader, flip: false },
     jog: { sources: p.jog.decks, encoding: p.jog.encoding, ticksPerTurn: p.jog.ticksPerTurn },
     touch: p.touch,
+    play: p.play,
     preset: p.name,
   };
+}
+
+/** A saved map from a preset, made before play buttons existed: add them from the preset. */
+export function withPresetPlay(map: ControllerMap): ControllerMap {
+  if (map.play?.length || !map.preset) return map;
+  const p = PRESETS.find((x) => x.name === map.preset);
+  return p?.play ? { ...map, play: p.play } : map;
 }

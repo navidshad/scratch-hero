@@ -1,170 +1,415 @@
-import { go, session, type Screen } from '../app';
+import { go, menuButton, session, type Screen } from '../app';
 import { audio } from '../audio/engine';
+import { GROOVES, grooveById } from '../audio/grooves';
 import { Lane } from '../game/lane';
-import { Scorer, type Judgement } from '../game/scoring';
+import { Ghost } from '../game/ghost';
+import { Scorer } from '../game/scoring';
+import { Staff, type StaffBar, type StaffFrame } from '../game/staff';
 import { KeyboardInput } from '../input/keyboard';
 import { getMidiAccess, listInputs, MidiInput } from '../input/midi';
 import { Recorder } from '../input/recorder';
 import { STROKE_TURNS, type ControlState, type InputSource } from '../input/types';
+import { EXERCISES, exerciseById, exercisesFor, scratchById, type Exercise } from '../music/catalog';
 import { Clock } from '../music/clock';
-import { BEATS_PER_BAR, buildStrokes, SCRATCHES, scratchById, type Stroke } from '../music/patterns';
+import { movesInBar } from '../music/notation';
+import { BEATS_PER_BAR, buildLoop, loopSeconds, loopStrokes, type Stroke } from '../music/patterns';
 import { loadMap, loadSettings, saveSettings } from '../storage';
+import { withPresetPlay } from '../input/presets';
 
-const BARS = 8;
-const JOG_CIRC = 2 * Math.PI * 62; // the dial's ring, r = 62
 const COUNT_IN_BEATS = BEATS_PER_BAR;
-const BPM_MIN = 60;
+const BPM_MIN = 50;
 const BPM_MAX = 140;
+/** Bars shown at once on the staff. */
+const STAFF_BARS = 2;
 
 const PLAY_ICON = `<svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 3l12 7-12 7z" fill="#06202e"/></svg>`;
-const STOP_ICON = `<svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><rect x="4" y="4" width="12" height="12" rx="2" fill="#06202e"/></svg>`;
+const PAUSE_ICON = `<svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><rect x="4" y="3" width="4" height="14" rx="1.5" fill="#06202e"/><rect x="12" y="3" width="4" height="14" rx="1.5" fill="#06202e"/></svg>`;
+
+const SLIDERS_ICON = `<svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3 6h8M15 6h2M3 14h2M9 14h8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="13" cy="6" r="2" stroke="currentColor" stroke-width="1.8"/><circle cx="7" cy="14" r="2" stroke="currentColor" stroke-width="1.8"/></svg>`;
+const CLOSE_ICON = `<svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M5 5l10 10M15 5 5 15" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>`;
+const LATENCY_MAX = 200;
+/** Run lengths offered in the session card, in seconds (0 = endless). */
+const LENGTHS: [number, string][] = [
+  [0, 'Endless'],
+  [60, '1 min'],
+  [120, '2 min'],
+  [300, '5 min'],
+];
+/** Circumference of the HUD's time ring (r = 17). */
+const RING = 2 * Math.PI * 17;
+
+/**
+ * How to play, the same on every exercise: the second half of the ⓘ panel.
+ * Rows are [what, how]; which list depends on the input in use.
+ */
+function controlsHelp(input: InputSource | null): string {
+  const rows: [string, string][] =
+    input?.kind === 'midi'
+      ? [
+          ['Move the record', 'Turn the jog wheel'],
+          ['Open the fader', 'Slide the crossfader'],
+          ['Play / pause', `${(input as MidiInput).hasPlay ? 'Play on either deck, ' : ''}<kbd>Enter</kbd> or ▶`],
+          ['Pause menu', '<kbd>Esc</kbd>'],
+        ]
+      : [
+          ['Move the record', 'Drag in the lane, or hold <kbd>←</kbd> <kbd>→</kbd>'],
+          ['Open the fader', 'Hold <kbd>Space</kbd>'],
+          ['Play / pause', '<kbd>Enter</kbd> or ▶'],
+          ['Pause menu', '<kbd>Esc</kbd>'],
+        ];
+  return `<dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
+}
+
+const fmtTime = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 export const practiceScreen: Screen = (root, param) => {
   let settings = loadSettings();
-  if (param && SCRATCHES.some((s) => s.id === param)) settings = saveSettings({ scratchId: param });
+  if (param && EXERCISES.some((e) => e.id === param)) settings = saveSettings({ exerciseId: param });
+  const exercise: Exercise = exerciseById(settings.exerciseId);
+
+  // The ≡ menu picks the exercise; the header just names it, e.g. "Baby 1 · Quarter notes".
+  const type = scratchById(exercise.scratchId);
+  const title = `${type.name} ${exercisesFor(type.id).indexOf(exercise) + 1} · ${exercise.title}`;
 
   root.innerHTML = `
     <main class="practice">
       <div class="head">
         <div class="l">
-          <a class="icon-btn" href="#/connect" aria-label="Back to setup"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M12 4l-6 6 6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
-          <select class="scratch-select" id="scratch" aria-label="Scratch">
-            ${SCRATCHES.map((s) => `<option value="${s.id}">${s.name}</option>`).join('')}
-          </select>
+          ${menuButton()}
+          <h1 class="ex-title" title="${title}">${title}</h1>
+          <button class="icon-btn" id="details-btn" aria-label="Exercise details and controls" aria-expanded="false" aria-controls="details"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="8" stroke="currentColor" stroke-width="1.8"/><path d="M10 9v5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="10" cy="6.2" r="1.2" fill="currentColor"/></svg></button>
         </div>
-        <div class="score"><span id="acc">–</span><span class="combo" id="combo"></span></div>
+        <div class="r">
+          <button class="icon-btn panel-btn" id="panel-btn" aria-label="Session settings" aria-expanded="false" aria-controls="session">${SLIDERS_ICON}</button>
+        </div>
+        <div class="details hidden" id="details" role="dialog" aria-label="Exercise details and controls"></div>
+      </div>
+
+      <div class="staff-wrap">
+        <canvas id="staff" aria-label="Rhythm of the exercise as music notes"></canvas>
       </div>
 
       <div class="lane-wrap" id="lane-wrap">
         <canvas id="lane" aria-label="Practice lane"></canvas>
-        <div class="lane-msg" id="lane-msg">
-          <span class="big" id="msg-big">Press play</span>
+        <!-- During a run: accuracy and combo, and in a timed run the time left on a ring. -->
+        <div class="lane-hud hidden" id="hud">
+          <div class="hud-ring hidden" id="hud-ring" role="timer" aria-label="Time left">
+            <svg width="44" height="44" viewBox="0 0 44 44" aria-hidden="true">
+              <circle cx="22" cy="22" r="17" fill="none" stroke="var(--line)" stroke-width="4"/>
+              <circle id="hud-arc" cx="22" cy="22" r="17" fill="none" stroke="var(--blue)" stroke-width="4" stroke-linecap="round" transform="rotate(-90 22 22)" stroke-dasharray="${RING}" stroke-dashoffset="0"/>
+            </svg>
+            <span id="hud-left"></span>
+          </div>
+          <div class="hud-score">
+            <span class="k">Accuracy</span>
+            <span class="v"><b id="acc">–</b><span class="combo" id="combo"></span></span>
+          </div>
+        </div>
+        <!-- Before a run: the same dimmed overlay as the pause menu, so the text never mixes with the notes. -->
+        <div class="lane-overlay lane-msg" id="lane-msg">
+          <span class="big" id="msg-big"></span>
           <span class="small" id="msg-small"></span>
+          <span class="notice hidden" id="msg-notice"></span>
+          <div class="pause-actions">
+            <button class="btn primary" id="msg-play">${PLAY_ICON}<span>Play</span></button>
+          </div>
+          <span class="keys" id="msg-keys"></span>
+        </div>
+        <div class="lane-overlay pause-menu hidden" id="pause-menu" role="dialog" aria-labelledby="pause-title">
+          <span class="big" id="pause-title">Paused</span>
+          <span class="small" id="pause-info"></span>
+          <div class="pause-actions">
+            <button class="btn primary" id="resume">Resume</button>
+            <button class="btn" id="restart">Restart</button>
+            <button class="btn" id="finish">Finish &amp; see score</button>
+          </div>
         </div>
       </div>
 
-      <div class="controls-view">
-        <div class="ctl">
-          <svg width="72" height="72" viewBox="0 0 140 140" fill="none" role="img" aria-label="Jog wheel">
-            <circle cx="70" cy="70" r="62" fill="#0f121a" stroke="#2a3142" stroke-width="8"/>
-            <circle id="jog-arc" cx="70" cy="70" r="62" stroke="#38bdf8" stroke-width="8" stroke-linecap="round" stroke-dasharray="0 400" transform="rotate(-90 70 70)"/>
-            <g id="jog-needle"><path d="M70 46V20" stroke="#e9ecf4" stroke-width="6" stroke-linecap="round"/></g>
-          </svg>
-          <div class="step-col"><span class="k">Jog · size</span><span class="v" style="color:var(--blue)" id="jog-v">0%</span></div>
-        </div>
-        <div class="ctl">
-          <div class="fader-view"><div class="track"></div><div class="cap" id="fader-cap"></div></div>
-          <div class="step-col"><span class="k">Fader · ink</span><span class="v" style="color:var(--amber)" id="fader-v">closed</span></div>
-        </div>
-      </div>
-
-      <div class="transport">
+      <!-- One bar under the lane: play and time, what the jog and fader are doing, session settings. -->
+      <div class="deck-bar">
         <button class="play-btn" id="play" aria-label="Play">${PLAY_ICON}</button>
-        <div class="progress"><div id="progress"></div></div>
-        <label class="toggle"><input type="checkbox" id="metro"> Beat</label>
-        <div class="bpm">
-          <button id="slower" aria-label="Slower">−</button>
-          <span><b id="bpm"></b> BPM</span>
-          <button id="faster" aria-label="Faster">+</button>
+        <div class="time-col">
+          <span class="clock" id="time">0:00</span>
+          <span class="loops" id="loops"></span>
         </div>
+        <span class="sep" aria-hidden="true"></span>
+        <div class="ctl jog-ctl">
+          <svg width="44" height="44" viewBox="0 0 140 140" fill="none" role="img" aria-label="Jog wheel">
+            <circle cx="70" cy="70" r="62" fill="#0f121a" stroke="#2a3142" stroke-width="10"/>
+            <g id="jog-needle"><path d="M70 50V18" stroke="#e9ecf4" stroke-width="10" stroke-linecap="round"/></g>
+          </svg>
+          <div class="step-col"><span class="k">Jog</span><span class="v" style="color:var(--blue)" id="jog-v">still</span></div>
+        </div>
+        <div class="ctl fader-ctl">
+          <div class="fader-view"><div class="track"></div><div class="cap" id="fader-cap"></div></div>
+          <div class="step-col"><span class="k">Fader</span><span class="v" style="color:var(--amber)" id="fader-v">closed</span></div>
+        </div>
+        <button class="session-chip" id="session-chip" aria-controls="session" aria-label="Session settings">${SLIDERS_ICON}<span><b id="chip-bpm"></b> BPM<span class="chip-groove" id="chip-groove"></span></span></button>
       </div>
-      <p class="kbd-help hidden" id="kbd-help">Drag in the lane or hold <kbd>←</kbd> <kbd>→</kbd> to move the record · hold <kbd>Space</kbd> to open the fader</p>
+
+      <div class="panel-scrim" id="panel-scrim"></div>
+      <div class="session-layer">
+      <aside class="session" id="session" aria-label="Session settings">
+        <div class="session-head">
+          <h2>Session</h2>
+          <button class="icon-btn panel-close" id="panel-close" aria-label="Close settings">${CLOSE_ICON}</button>
+        </div>
+        <section>
+          <h3>Tempo</h3>
+          <div class="tempo">
+            <button id="slower" aria-label="Slower">−</button>
+            <span class="tempo-val"><b id="bpm"></b> BPM</span>
+            <button id="faster" aria-label="Faster">+</button>
+          </div>
+          <input type="range" id="bpm-range" min="${BPM_MIN}" max="${BPM_MAX}" step="5" aria-label="Tempo in BPM">
+          <button class="link-btn" id="bpm-lesson"></button>
+        </section>
+        <section>
+          <h3>Length</h3>
+          <div class="grooves four" role="radiogroup" aria-label="Run length">
+            ${LENGTHS.map(([sec, name]) => `<label class="groove"><input type="radio" name="length" value="${sec}"><span>${name}</span></label>`).join('')}
+          </div>
+        </section>
+        <section>
+          <h3>Music</h3>
+          <div class="grooves" role="radiogroup" aria-label="Backing music">
+            ${GROOVES.map((g) => `<label class="groove"><input type="radio" name="groove" value="${g.id}"><span>${g.name}</span></label>`).join('')}
+          </div>
+        </section>
+        <section>
+          <h3>Timing offset <span id="latency-v"></span></h3>
+          <input type="range" id="latency" min="0" max="${LATENCY_MAX}" step="5" aria-label="Timing offset in milliseconds">
+          <p class="hint">On the beat but scored late? Raise this until hits line up.</p>
+        </section>
+        <p class="session-lock" id="session-lock">Tempo and music are set before a run. Finish this one to change them.</p>
+      </aside>
+      </div>
     </main>`;
 
   const $ = <T extends HTMLElement>(id: string) => root.querySelector<T>('#' + id)!;
   const canvas = $<HTMLCanvasElement>('lane');
   const lane = new Lane(canvas);
+  const staff = new Staff($<HTMLCanvasElement>('staff'), 720);
   const recorder = new Recorder();
   const eng = audio();
   const clock = new Clock(eng.ctx);
 
   let input: InputSource | null = null;
+  let loop: Stroke[] = [];
   let strokes: Stroke[] = [];
+  let loopsBuilt = 0;
   let scorer: Scorer | null = null;
+  let ghost: Ghost | null = null;
+  /** A run is on (playing or paused). */
   let running = false;
+  let paused = false;
+  /** Song time where the run was paused. */
+  let pausedAt = 0;
+  /** After a resume: the song carries on from here, after a count-in. Until then the lane holds still and input is ignored. */
+  let holdUntil = -Infinity;
+  /** The first sample after a resume restarts move reading (see Scorer.resync). */
+  let needResync = false;
   let audioOn = false;
-  let lastJudge: { judgement: Judgement; at: number } | null = null;
+  /** A problem to show on the start overlay (e.g. the controller is missing). */
+  let notice = '';
   let raf = 0;
 
   const beatSec = () => 60 / settings.bpm;
-  const endTime = () => BARS * BEATS_PER_BAR * beatSec();
+  const barSec = () => BEATS_PER_BAR * beatSec();
+  const loopSec = () => loopSeconds(exercise.bars, settings.bpm);
+  /** Moves before each bar of the loop, and per loop (to match notes with strokes). */
+  let movesBefore: number[] = [];
+  let movesPerLoop = 0;
 
   function rebuild() {
-    strokes = buildStrokes(scratchById(settings.scratchId).beat, BARS, settings.bpm);
+    loop = buildLoop(exercise.bars, settings.bpm);
+    movesBefore = [];
+    movesPerLoop = 0;
+    for (const b of exercise.bars) {
+      movesBefore.push(movesPerLoop);
+      movesPerLoop += movesInBar(b);
+    }
+    strokes = [];
+    loopsBuilt = 0;
     scorer = new Scorer(strokes, recorder.samples);
+    addLoops(0);
+  }
+
+  /** Endless run: keep at least one loop ready beyond what the lane can show. */
+  function addLoops(now: number) {
+    const ahead = now + lane.visibleRange(settings.bpm).future + loopSec();
+    while (loopsBuilt * loopSec() < ahead) {
+      scorer!.add(loopStrokes(loop, loopSec(), loopsBuilt++));
+    }
+  }
+
+  function staffBars(now: number): StaffFrame {
+    const L = exercise.bars.length;
+    const songBar = now < 0 ? 0 : Math.floor(now / barSec());
+    const first = Math.floor(songBar / STAFF_BARS) * STAFF_BARS;
+    const bars: StaffBar[] = [];
+    for (let k = first; k < first + STAFF_BARS; k++) {
+      const li = k % L;
+      const n = Math.floor(k / L);
+      bars.push({
+        pattern: exercise.bars[li],
+        firstMove: n * movesPerLoop + movesBefore[li],
+        repeatEnd: li === L - 1,
+        label: running ? (li === 0 ? `Loop ${n + 1}` : undefined) : undefined,
+      });
+    }
+    const play = running && now >= 0 ? { bar: songBar - first, frac: (now % barSec()) / barSec() } : null;
+    // The ghost is drawn only while it is on the bars shown.
+    const gs = running ? ghost?.state(now, beatSec()) : null;
+    let ghostAt: { bar: number; frac: number; wrong: boolean } | null = null;
+    if (gs && gs.t >= 0) {
+      const gb = Math.floor(gs.t / barSec()) - first;
+      if (gb >= 0 && gb < STAFF_BARS) ghostAt = { bar: gb, frac: (gs.t % barSec()) / barSec(), wrong: gs.wrong };
+    }
+    return { bars, play, ghost: ghostAt };
   }
 
   function renderStatic() {
-    $<HTMLSelectElement>('scratch').value = settings.scratchId;
-    $('bpm').textContent = String(settings.bpm);
-    $<HTMLInputElement>('metro').checked = settings.metronome;
-    $<HTMLButtonElement>('slower').disabled = running || settings.bpm <= BPM_MIN;
-    $<HTMLButtonElement>('faster').disabled = running || settings.bpm >= BPM_MAX;
-    $<HTMLSelectElement>('scratch').disabled = running;
-    $('play').innerHTML = running ? STOP_ICON : PLAY_ICON;
-    $('play').setAttribute('aria-label', running ? 'Stop' : 'Play');
+    const t = scratchById(exercise.scratchId);
+    $('details').innerHTML = `
+      <section>
+        <h4>This exercise</h4>
+        <p>${exercise.focus}</p>
+        <dl>
+          <dt>${t.name}</dt><dd>${t.how}</dd>
+          <dt>Fader</dt><dd class="fader-note">${t.fader}</dd>
+          <dt>Tempo</dt><dd>Start around ${exercise.bpm} BPM.</dd>
+        </dl>
+      </section>
+      <section>
+        <h4>Controls</h4>
+        ${controlsHelp(input)}
+      </section>`;
+    renderSession();
+    const playing = running && !paused;
+    $('play').innerHTML = playing ? PAUSE_ICON : PLAY_ICON;
+    $('play').setAttribute('aria-label', playing ? 'Pause' : paused ? 'Resume' : 'Play');
     $('lane-msg').classList.toggle('hidden', running);
-    if (!running) $('msg-small').textContent = scratchById(settings.scratchId).tip;
+    $('hud').classList.toggle('hidden', !running);
+    $('hud-ring').classList.toggle('hidden', !settings.lengthSec);
+    $('pause-menu').classList.toggle('hidden', !paused);
+    if (paused) {
+      $('pause-info').textContent = `${fmtTime(Math.max(0, pausedAt))} played · ${$('acc').textContent} so far. Resume counts you in again.`;
+    }
+    if (!running) {
+      $('msg-big').textContent = exercise.title;
+      const len = LENGTHS.find(([sec]) => sec === settings.lengthSec)?.[1];
+      $('msg-small').textContent = settings.lengthSec
+        ? `${t.tip} It loops for ${len}, then shows your score.`
+        : `${t.tip} It loops until you pause and finish.`;
+      $('msg-notice').textContent = notice;
+      $('msg-notice').classList.toggle('hidden', !notice);
+      $('msg-keys').innerHTML =
+        input instanceof MidiInput && input.hasPlay
+          ? 'or press <kbd>Enter</kbd>, or Play on your controller'
+          : 'or press <kbd>Enter</kbd>';
+      $('time').textContent = '0:00';
+      $('loops').textContent = '';
+    }
   }
 
   async function setupInput() {
     if (settings.inputMode === 'midi' && settings.deviceName) {
       const access = await getMidiAccess();
       const dev = access && listInputs(access).find((i) => i.name === settings.deviceName);
-      const map = dev && loadMap(settings.deviceName);
+      const saved = dev && loadMap(settings.deviceName);
+      const map = saved && withPresetPlay(saved);
       if (dev && map?.fader && map.jog) {
         input = new MidiInput(dev, map);
       } else {
-        $('msg-big').textContent = 'Controller not found';
-        $('msg-small').textContent = 'Using keyboard for now. Go back to set up your controller.';
+        notice = 'Controller not found: using the keyboard for now. Set it up again from Home.';
       }
     }
     input ??= new KeyboardInput($('lane-wrap'));
-    $('kbd-help').classList.toggle('hidden', input.kind !== 'keyboard');
+    renderStatic(); // the ⓘ panel's controls list follows the input
+    // Either deck's Play button does what Enter does: start, pause, resume.
+    input.onPlay = () => toggle();
     input.onChange = (s, perfMs) => {
       if (!running) return;
-      record(clock.fromPerf(perfMs), s.recordPos, s.fader);
+      record(clock.fromPerf(perfMs), travel(s), s.fader);
     };
   }
 
+  /** How far the record has moved, in strokes, never clamped (so any size of move counts). */
+  const travel = (s: ControlState) => s.jogTurns / STROKE_TURNS;
+
   function record(t: number, pos: number, fader: number) {
+    if (paused || t < holdUntil) return;
     const sample = { t: t - settings.latencyMs / 1000, pos, fader };
     recorder.push(sample);
-    scorer!.feed(recorder.samples[recorder.samples.length - 1]);
+    const last = recorder.samples[recorder.samples.length - 1];
+    if (needResync) {
+      scorer!.resync(last);
+      needResync = false;
+    } else scorer!.feed(last);
   }
 
   async function start() {
+    showPanel(false); // the drawer would cover the lane
     await eng.resume();
     audioOn = true;
     input?.recenter();
     recorder.clear();
     rebuild();
-    scorer!.onJudge = (_i, r) => {
-      lastJudge = { judgement: r.judgement!, at: clock.now() };
+    lane.reset();
+    ghost = new Ghost(strokes);
+    scorer!.onMove = (dir, t, note) => ghost!.move(dir, t, note);
+    scorer!.onJudge = (i, r) => {
+      const now = clock.now();
+      lane.judged(i, strokes[i], r.judgement!, now, r.wrongWay ? 'WRONG WAY' : undefined);
+      if (r.wrongWay) ghost!.wrong(now);
     };
-    lastJudge = null;
     clock.start(COUNT_IN_BEATS * beatSec());
-    eng.startBeat(clock, settings.bpm, -COUNT_IN_BEATS, BARS * BEATS_PER_BAR, settings.metronome);
+    eng.startBeat(clock, settings.bpm, COUNT_IN_BEATS, grooveById(settings.groove));
     running = true;
     renderStatic();
   }
 
-  function stop() {
+  /** Pause: time, music and scoring all freeze. The pause menu offers resume, restart or finish. */
+  async function pause() {
+    if (!running || paused) return;
+    paused = true;
+    pausedAt = clock.now();
+    await eng.pauseBeat();
+    renderStatic();
+    $('resume').focus();
+  }
+
+  /** Carry on from where it paused, after a count-in (the lane holds still meanwhile). */
+  async function resume() {
+    if (!paused) return;
+    paused = false;
+    const at = Math.max(0, pausedAt); // paused during the first count-in: start from the top
+    holdUntil = at;
+    needResync = true;
+    renderStatic();
+    await eng.resumeBeat(clock, settings.bpm, grooveById(settings.groove), at, COUNT_IN_BEATS);
+  }
+
+  /** Stop the music. With `score`, show the results of what was played. */
+  function stop(score: boolean) {
+    const now = paused ? pausedAt : clock.now();
+    const summary = scorer!.summary();
     running = false;
+    paused = false;
+    holdUntil = -Infinity;
     clock.stop();
     eng.stopBeat();
+    void eng.resume(); // in case it stopped while paused (the context is suspended)
     rebuild();
-    $('progress').style.width = '0%';
     $('acc').textContent = '–';
     $('combo').textContent = '';
     renderStatic();
-  }
-
-  function finish() {
-    const summary = scorer!.summary();
-    stop();
-    session.lastRun = { scratchId: settings.scratchId, bpm: settings.bpm, bars: BARS, summary };
-    go('#/results');
+    if (score && summary.total > 0) {
+      session.lastRun = { exerciseId: exercise.id, bpm: settings.bpm, seconds: Math.max(0, now), summary };
+      go('#/results');
+    }
   }
 
   function frame() {
@@ -174,22 +419,35 @@ export const practiceScreen: Screen = (root, param) => {
     let countIn: number | null = null;
 
     if (running) {
-      now = clock.now();
-      record(now, st.recordPos, st.fader);
-      scorer!.update(now);
-      if (now < 0) countIn = Math.ceil(-now / beatSec());
+      const real = clock.now();
+      if (paused) now = pausedAt;
+      else if (real < holdUntil) {
+        // Resuming: hold the picture still and count in.
+        now = holdUntil;
+        countIn = Math.ceil((holdUntil - real) / beatSec());
+      } else {
+        now = real;
+        addLoops(now);
+        record(now, travel(st), st.fader);
+        scorer!.update(now);
+        if (now < 0) countIn = Math.ceil(-now / beatSec());
+      }
       const sum = scorer!.summary();
       $('acc').textContent = sum.total ? `${Math.round(sum.accuracy)}%` : '–';
       $('combo').textContent = scorer!.combo > 1 ? `×${scorer!.combo}` : '';
-      $('progress').style.width = `${Math.max(0, Math.min(100, (now / endTime()) * 100))}%`;
-      if (now > endTime() + 0.4) {
-        finish();
-        return;
+      $('time').textContent = fmtTime(Math.max(0, now));
+      if (settings.lengthSec) {
+        const t = Math.max(0, now);
+        $('hud-arc').setAttribute('stroke-dashoffset', String(RING * Math.min(1, t / settings.lengthSec)));
+        $('hud-left').textContent = fmtTime(Math.max(0, Math.ceil(settings.lengthSec - t)));
+        // Time's up: end the run and show the score.
+        if (now >= settings.lengthSec && !paused) return stop(true);
       }
+      $('loops').textContent = now >= 0 ? `Loop ${Math.floor(now / loopSec()) + 1}` : 'Get ready';
     }
 
-    if (audioOn) eng.updateVoice(st.recordPos, st.fader);
-    const past = Lane.visibleRange(settings.bpm).past;
+    if (audioOn) eng.updateVoice(travel(st), st.fader);
+    const past = lane.visibleRange(settings.bpm).past;
     lane.draw({
       now,
       bpm: settings.bpm,
@@ -197,46 +455,126 @@ export const practiceScreen: Screen = (root, param) => {
       results: scorer!.results,
       samples: recorder.samples,
       firstSample: Math.max(0, recorder.indexAt(now - past) - 1),
-      pos: st.recordPos,
       fader: st.fader,
-      lastJudge,
       countIn,
     });
 
-    // jog + fader mini views. The needle turns 1:1 with the real wheel;
-    // the blue arc is one full push (STROKE_TURNS of a turn) when filled.
-    const p = Math.max(0, Math.min(1, st.recordPos));
+    const sb = staffBars(now);
+    staff.draw({ ...sb, judged: (m) => (running ? scorer!.results[m]?.judgement : null) });
+
+    // jog + fader mini views. The needle turns 1:1 with the real wheel.
     $('jog-needle').setAttribute('transform', `rotate(${(st.jogTurns * 360) % 360} 70 70)`);
-    $('jog-arc').setAttribute('stroke-dasharray', `${p * STROKE_TURNS * JOG_CIRC} ${JOG_CIRC}`);
-    $('jog-v').textContent = `Push ${Math.round(p * 100)}%`;
-    $('fader-cap').style.left = `${13 + st.fader * 194}px`;
+    $('jog-v').textContent = lane.motion === 1 ? '→ push' : lane.motion === -1 ? '← pull' : 'still';
+    // CSS places the cap from this (0 = left end, 1 = right end), at any cap size.
+    $('fader-cap').style.setProperty('--f', String(st.fader));
     $('fader-v').textContent = st.fader < 0.02 ? 'closed' : `${Math.round(st.fader * 100)}% open`;
   }
 
   // ── events ──
-  $('play').addEventListener('click', () => (running ? stop() : start()));
-  $<HTMLSelectElement>('scratch').addEventListener('change', (e) => {
-    settings = saveSettings({ scratchId: (e.target as HTMLSelectElement).value });
-    history.replaceState(null, '', '#/practice/' + settings.scratchId);
-    rebuild();
-    renderStatic();
+  /**
+   * The session card. On wide screens it is always there, top right; on
+   * smaller ones it slides in from the right (CSS decides, at 1100px).
+   */
+  const panelOpen = () => root.querySelector('.practice')!.classList.contains('panel-open');
+  const showPanel = (open: boolean) => {
+    root.querySelector('.practice')!.classList.toggle('panel-open', open);
+    $('panel-btn').setAttribute('aria-expanded', String(open));
+    if (open) $('panel-close').focus();
+  };
+
+  function renderSession() {
+    const locked = running;
+    $('bpm').textContent = String(settings.bpm);
+    $<HTMLInputElement>('bpm-range').value = String(settings.bpm);
+    $<HTMLInputElement>('bpm-range').disabled = locked;
+    $<HTMLButtonElement>('slower').disabled = locked || settings.bpm <= BPM_MIN;
+    $<HTMLButtonElement>('faster').disabled = locked || settings.bpm >= BPM_MAX;
+    const atLesson = settings.bpm === exercise.bpm;
+    $('bpm-lesson').textContent = atLesson ? `Lesson tempo (${exercise.bpm})` : `Back to lesson tempo · ${exercise.bpm}`;
+    $<HTMLButtonElement>('bpm-lesson').disabled = locked || atLesson;
+    root.querySelectorAll<HTMLInputElement>('input[name="groove"]').forEach((r) => {
+      r.checked = r.value === settings.groove;
+      r.disabled = locked;
+    });
+    root.querySelectorAll<HTMLInputElement>('input[name="length"]').forEach((r) => {
+      r.checked = +r.value === settings.lengthSec;
+      r.disabled = locked;
+    });
+    $<HTMLInputElement>('latency').value = String(settings.latencyMs);
+    $('latency-v').textContent = `${settings.latencyMs} ms`;
+    $('session-lock').classList.toggle('hidden', !locked);
+    $('chip-bpm').textContent = String(settings.bpm);
+    $('chip-groove').textContent = ` · ${grooveById(settings.groove).name}`;
+  }
+
+  const showDetails = (open: boolean) => {
+    $('details').classList.toggle('hidden', !open);
+    $('details-btn').setAttribute('aria-expanded', String(open));
+  };
+  $('details-btn').addEventListener('click', (e) => {
+    e.stopPropagation();
+    showDetails($('details').classList.contains('hidden'));
   });
-  const bump = (d: number) => {
-    settings = saveSettings({ bpm: Math.min(BPM_MAX, Math.max(BPM_MIN, settings.bpm + d)) });
+  const onDocClick = (e: MouseEvent) => {
+    if (!$('details').contains(e.target as Node)) showDetails(false);
+  };
+  document.addEventListener('click', onDocClick);
+  /** The main button and Enter: play, pause, or resume. */
+  const toggle = () => (!running ? start() : paused ? resume() : pause());
+  $('play').addEventListener('click', toggle);
+  $('msg-play').addEventListener('click', toggle);
+  $('resume').addEventListener('click', resume);
+  $('restart').addEventListener('click', () => {
+    stop(false);
+    start();
+  });
+  $('finish').addEventListener('click', () => stop(true));
+  root.querySelectorAll<HTMLInputElement>('input[name="length"]').forEach((r) =>
+    r.addEventListener('change', () => {
+      settings = saveSettings({ lengthSec: +r.value });
+      renderStatic();
+    }),
+  );
+  root.querySelectorAll<HTMLInputElement>('input[name="groove"]').forEach((r) =>
+    r.addEventListener('change', () => {
+      settings = saveSettings({ groove: r.value });
+      renderSession();
+    }),
+  );
+  const setBpm = (bpm: number) => {
+    settings = saveSettings({ bpm: Math.min(BPM_MAX, Math.max(BPM_MIN, bpm)) });
     rebuild();
     renderStatic();
   };
-  $('slower').addEventListener('click', () => bump(-5));
-  $('faster').addEventListener('click', () => bump(5));
-  $<HTMLInputElement>('metro').addEventListener('change', (e) => {
-    settings = saveSettings({ metronome: (e.target as HTMLInputElement).checked });
+  $('slower').addEventListener('click', () => setBpm(settings.bpm - 5));
+  $('faster').addEventListener('click', () => setBpm(settings.bpm + 5));
+  $<HTMLInputElement>('bpm-range').addEventListener('input', (e) => setBpm(+(e.target as HTMLInputElement).value));
+  $('bpm-lesson').addEventListener('click', () => setBpm(exercise.bpm));
+  // Safe to change mid-run: every sample reads it as it comes in.
+  $<HTMLInputElement>('latency').addEventListener('input', (e) => {
+    settings = saveSettings({ latencyMs: +(e.target as HTMLInputElement).value });
+    renderSession();
   });
+  $('panel-btn').addEventListener('click', () => showPanel(!panelOpen()));
+  $('session-chip').addEventListener('click', () => showPanel(true));
+  $('panel-close').addEventListener('click', () => showPanel(false));
+  $('panel-scrim').addEventListener('click', () => showPanel(false));
   const onKey = (e: KeyboardEvent) => {
-    if (e.code === 'Enter' && !e.repeat) running ? stop() : start();
-    if (e.code === 'Escape' && running) stop();
+    if ((e.target as HTMLElement).tagName === 'SELECT') return;
+    if (e.code === 'Escape' && panelOpen()) return showPanel(false);
+    // A focused button handles its own Enter.
+    if (e.code === 'Enter' && !e.repeat && (e.target as HTMLElement).tagName !== 'BUTTON') toggle();
+    if (e.code === 'Escape') {
+      if (!$('details').classList.contains('hidden')) showDetails(false);
+      else if (paused) resume();
+      else if (running) pause();
+    }
   };
   window.addEventListener('keydown', onKey);
-  const onResize = () => lane.resize();
+  const onResize = () => {
+    lane.resize();
+    staff.resize();
+  };
   window.addEventListener('resize', onResize);
 
   rebuild();
@@ -246,9 +584,10 @@ export const practiceScreen: Screen = (root, param) => {
 
   return () => {
     cancelAnimationFrame(raf);
-    if (running) stop();
+    if (running) stop(false);
     input?.dispose();
     window.removeEventListener('keydown', onKey);
+    document.removeEventListener('click', onDocClick);
     window.removeEventListener('resize', onResize);
   };
 };

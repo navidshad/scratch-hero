@@ -35,6 +35,17 @@ export const HOWTO_JOG = `
 </svg>`;
 
 /** Touch: a hand presses flat on top of the platter, the platter lights up. */
+/** A deck's Play button (the round ▶‖ key at the bottom of each deck), pressed. */
+export const HOWTO_PLAY = `
+<svg class="howto-svg" viewBox="0 0 80 80" width="80" height="80" fill="none" role="img" aria-label="Press the Play button on each deck">
+  <rect x="12" y="20" width="56" height="40" rx="10" fill="#1b1f2b" stroke="#3a4152" stroke-width="2"/>
+  <g class="hz-play-key">
+    <circle cx="40" cy="40" r="13" fill="#262c3b" stroke="#34d399" stroke-width="2.5"/>
+    <path d="M34 34v12l9-6z" fill="#34d399"/>
+    <path d="M45 34v12M48.5 34v12" stroke="#34d399" stroke-width="2" stroke-linecap="round"/>
+  </g>
+</svg>`;
+
 export const HOWTO_TOUCH = `
 <svg class="howto-svg" viewBox="0 0 80 80" width="80" height="80" fill="none" role="img" aria-label="Rest your hand flat on top of the jog wheel">
   ${PLATTER}

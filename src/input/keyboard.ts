@@ -12,6 +12,8 @@ const ARROW_SPEED = 5;
 export class KeyboardInput implements InputSource {
   readonly kind = 'keyboard' as const;
   onChange: ((s: ControlState, perfMs: number) => void) | null = null;
+  /** No play button on a keyboard: Enter does it (handled by the screen). */
+  onPlay: (() => void) | null = null;
 
   private s: ControlState = { recordPos: 0, fader: 0, touch: false, jogTurns: 0 };
   private dragging = false;
@@ -34,7 +36,8 @@ export class KeyboardInput implements InputSource {
   }
 
   recenter(): void {
-    this.set({ recordPos: 0 }, performance.now());
+    this.s = { ...this.s, recordPos: 0, jogTurns: 0 };
+    this.onChange?.(this.s, performance.now());
   }
 
   dispose(): void {
@@ -49,10 +52,12 @@ export class KeyboardInput implements InputSource {
 
   private set(patch: Partial<ControlState>, perfMs: number) {
     this.s = { ...this.s, ...patch };
-    this.s.recordPos = clampPos(this.s.recordPos);
-    // No real wheel: show the dial as if one push were STROKE_TURNS of a turn.
-    this.s.jogTurns = this.s.recordPos * STROKE_TURNS;
     this.onChange?.(this.s, perfMs);
+  }
+
+  /** Move the record by `d` strokes. No real wheel: one push = STROKE_TURNS of a turn. */
+  private move(d: number, perfMs: number) {
+    this.set({ recordPos: clampPos(this.s.recordPos + d), jogTurns: this.s.jogTurns + d * STROKE_TURNS }, perfMs);
   }
 
   private onKeyDown = (e: KeyboardEvent) => {
@@ -89,7 +94,7 @@ export class KeyboardInput implements InputSource {
     if (!this.arrow) return;
     const dt = (now - this.lastFrame) / 1000;
     this.lastFrame = now;
-    this.set({ recordPos: this.s.recordPos + this.arrow * ARROW_SPEED * dt }, now);
+    this.move(this.arrow * ARROW_SPEED * dt, now);
     this.raf = requestAnimationFrame(this.tickArrow);
   };
 
@@ -103,7 +108,7 @@ export class KeyboardInput implements InputSource {
     if (!this.dragging) return;
     const dx = e.clientX - this.lastX;
     this.lastX = e.clientX;
-    this.set({ recordPos: this.s.recordPos + dx / PX_PER_STROKE }, e.timeStamp);
+    this.move(dx / PX_PER_STROKE, e.timeStamp);
   };
 
   private onPointerUp = () => {

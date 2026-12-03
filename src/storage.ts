@@ -5,23 +5,28 @@ const KEY_MAPS = 'scratch-trainer:maps';
 
 export interface Settings {
   bpm: number;
-  scratchId: string;
+  /** Last exercise played (see music/catalog.ts). */
+  exerciseId: string;
   /** 'midi' uses the saved controller map, 'keyboard' uses mouse + keys. */
   inputMode: 'midi' | 'keyboard';
   /** Name of the last MIDI input used, to pick it again on load. */
   deviceName: string | null;
-  metronome: boolean;
+  /** Backing track id (see audio/grooves.ts). */
+  groove: string;
   /** Added to every input time, to cancel out audio/MIDI latency (ms). */
   latencyMs: number;
+  /** How long a run lasts, in seconds; 0 = endless (until the player finishes it). */
+  lengthSec: number;
 }
 
 const DEFAULTS: Settings = {
-  bpm: 90,
-  scratchId: 'baby',
+  bpm: 85,
+  exerciseId: 'baby-1',
   inputMode: 'keyboard',
   deviceName: null,
-  metronome: true,
+  groove: 'boombap',
   latencyMs: 0,
+  lengthSec: 0,
 };
 
 function read<T>(key: string, fallback: T): T {
