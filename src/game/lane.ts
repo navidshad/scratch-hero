@@ -4,9 +4,15 @@ import type { Judgement, StrokeResult } from './scoring';
 
 // Logical lane size, from the design. The canvas is scaled to fit.
 export const W = 720;
-export const H = 440;
-const HIT_Y = 350;
-export const PX_PER_BEAT = 120;
+/** The lane's height follows the space left on the page; this is its smallest. */
+const MIN_H = 320;
+/** Room under the hit line, for the trail you just drew and the column labels. */
+const BELOW_HIT = 90;
+/** Beats of music visible above the hit line, whatever the lane's height. */
+const BEATS_AHEAD = 6;
+/** Zoom limits: notes stay readable on a short lane and don't spread out too far on a tall one. */
+const PX_PER_BEAT_MIN = 64;
+const PX_PER_BEAT_MAX = 110;
 
 /**
  * Notes fall in two columns: pulls (←) on the left, pushes (→) on the right.
@@ -18,7 +24,7 @@ const PULL_X = 250;
 const PUSH_X = 470;
 const colX = (dir: 1 | -1) => (dir === 1 ? PUSH_X : PULL_X);
 const GEM_W = 76;
-const GEM_H = 24;
+const GEM_H = 16;
 
 /**
  * The jog trail swings toward the push or pull column as you move, then
@@ -81,6 +87,11 @@ const inkWidth = (fader: number) => 2 + 5 * fader;
 
 export class Lane {
   private ctx: CanvasRenderingContext2D;
+  /** Logical height (the logical width is always W). */
+  private h = 440;
+  private get hitY() {
+    return this.h - BELOW_HIT;
+  }
   /** Trail x for each sample (same index as the samples). */
   private trailX: number[] = [];
   private center = 0;
@@ -99,8 +110,10 @@ export class Lane {
   resize(): void {
     const dpr = window.devicePixelRatio || 1;
     const cssW = this.canvas.clientWidth || W;
+    const cssH = this.canvas.clientHeight || (cssW * 440) / W;
+    this.h = Math.max(MIN_H, (cssH * W) / cssW);
     this.canvas.width = Math.round(cssW * dpr);
-    this.canvas.height = Math.round((cssW * H * dpr) / W);
+    this.canvas.height = Math.round((cssW * this.h * dpr) / W);
     const k = this.canvas.width / W;
     this.ctx.setTransform(k, 0, 0, k, 0, 0);
   }
@@ -115,9 +128,10 @@ export class Lane {
   }
 
   /** Seconds of song visible above (future) and below (past) the hit line. */
-  static visibleRange(bpm: number) {
-    const pps = (PX_PER_BEAT * bpm) / 60;
-    return { future: HIT_Y / pps, past: (H - HIT_Y) / pps, pps };
+  visibleRange(bpm: number) {
+    const pxPerBeat = Math.min(PX_PER_BEAT_MAX, Math.max(PX_PER_BEAT_MIN, this.hitY / BEATS_AHEAD));
+    const pps = (pxPerBeat * bpm) / 60;
+    return { future: this.hitY / pps, past: BELOW_HIT / pps, pps };
   }
 
   /** A stroke was judged at song time `at`: pop the note and throw confetti. */
@@ -132,7 +146,7 @@ export class Lane {
       const v = 220 + Math.random() * 260;
       this.particles.push({
         x,
-        y: HIT_Y,
+        y: this.hitY,
         vx: Math.cos(a) * v,
         vy: Math.sin(a) * v,
         spin: (Math.random() - 0.5) * 20,
@@ -162,7 +176,9 @@ export class Lane {
 
   draw(f: LaneFrame): void {
     const g = this.ctx;
-    const { pps } = Lane.visibleRange(f.bpm);
+    const H = this.h;
+    const HIT_Y = this.hitY;
+    const { pps } = this.visibleRange(f.bpm);
     const yOf = (t: number) => HIT_Y - (t - f.now) * pps;
     const tTop = f.now + HIT_Y / pps;
     const tBottom = f.now - (H - HIT_Y) / pps;
@@ -213,7 +229,7 @@ export class Lane {
         g.shadowColor = col;
         g.shadowBlur = 16;
       }
-      roundRect(g, colX(dir) - GEM_W / 2, HIT_Y - GEM_H / 2, GEM_W, GEM_H, 8);
+      roundRect(g, colX(dir) - GEM_W / 2, HIT_Y - GEM_H / 2, GEM_W, GEM_H, 6);
       g.stroke();
       g.shadowBlur = 0;
       g.globalAlpha = 1;
@@ -238,7 +254,7 @@ export class Lane {
         g.translate(x, HIT_Y);
         g.scale(1 + k * 0.8, 1 + k * 0.8);
         g.fillStyle = judgeColor(j);
-        roundRect(g, -GEM_W / 2, -GEM_H / 2, GEM_W, GEM_H, 8);
+        roundRect(g, -GEM_W / 2, -GEM_H / 2, GEM_W, GEM_H, 6);
         g.fill();
         g.restore();
         // ring
@@ -261,19 +277,19 @@ export class Lane {
       // gem
       if (st.sound) {
         g.fillStyle = missed ? C.red : col;
-        roundRect(g, x - GEM_W / 2, y0 - GEM_H / 2, GEM_W, GEM_H, 8);
+        roundRect(g, x - GEM_W / 2, y0 - GEM_H / 2, GEM_W, GEM_H, 6);
         g.fill();
       } else {
         // fader closed: hollow, dashed
         g.setLineDash([5, 4]);
         g.strokeStyle = missed ? C.red : col;
         g.lineWidth = 2;
-        roundRect(g, x - GEM_W / 2 + 1, y0 - GEM_H / 2 + 1, GEM_W - 2, GEM_H - 2, 8);
+        roundRect(g, x - GEM_W / 2 + 1, y0 - GEM_H / 2 + 1, GEM_W - 2, GEM_H - 2, 6);
         g.stroke();
         g.setLineDash([]);
       }
       g.fillStyle = st.sound && !missed ? C.ink : missed ? C.red : col;
-      g.font = '700 16px "Space Grotesk", sans-serif';
+      g.font = '700 13px "Space Grotesk", sans-serif';
       g.textAlign = 'center';
       g.fillText(st.dir === 1 ? '→' : '←', x, y0 + 1);
       g.textAlign = 'start';

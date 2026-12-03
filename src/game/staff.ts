@@ -43,6 +43,15 @@ const STAFF_Y = 62;
 const HEAD_RX = 6.2;
 const HEAD_RY = 4.6;
 const STEM = 32;
+/**
+ * Space inside each bar before the first step and after the last one. The
+ * last step's own slot already adds room at the end, so the start gets more
+ * padding: the bar then reads with a breath on both sides of its notes.
+ */
+const PAD_L = 26;
+const PAD_R = 8;
+/** x of a point `frac` (0..1) of the way through a bar: notes and playhead share it. */
+const barX = (x0: number, w: number, frac: number) => x0 + PAD_L + frac * (w - PAD_L - PAD_R);
 
 export class Staff {
   private ctx: CanvasRenderingContext2D;
@@ -98,7 +107,7 @@ export class Staff {
 
     // playhead
     if (f.play) {
-      const x = left + (f.play.bar + f.play.frac) * barW;
+      const x = barX(left + f.play.bar * barW, barW, f.play.frac);
       g.strokeStyle = C.blue;
       g.globalAlpha = 0.85;
       g.lineWidth = 2;
@@ -139,8 +148,7 @@ export class Staff {
     const bar = cleanBar(b.pattern);
     const n = bar.length;
     const spb = stepsPerBeat(bar);
-    const pad = 16;
-    const xOf = (step: number) => x0 + pad + (step / n) * (w - pad * 2);
+    const xOf = (step: number) => barX(x0, w, step / n);
     const syms = notateBar(bar, b.firstMove);
     const activeStep = active === null ? -1 : active * n;
 

@@ -134,7 +134,7 @@ export const practiceScreen: Screen = (root, param) => {
 
   /** Endless run: keep at least one loop ready beyond what the lane can show. */
   function addLoops(now: number) {
-    const ahead = now + Lane.visibleRange(settings.bpm).future + loopSec();
+    const ahead = now + lane.visibleRange(settings.bpm).future + loopSec();
     while (loopsBuilt * loopSec() < ahead) {
       scorer!.add(loopStrokes(loop, loopSec(), loopsBuilt++));
     }
@@ -259,7 +259,7 @@ export const practiceScreen: Screen = (root, param) => {
     }
 
     if (audioOn) eng.updateVoice(travel(st), st.fader);
-    const past = Lane.visibleRange(settings.bpm).past;
+    const past = lane.visibleRange(settings.bpm).past;
     lane.draw({
       now,
       bpm: settings.bpm,
