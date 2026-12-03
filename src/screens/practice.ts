@@ -203,7 +203,7 @@ export const practiceScreen: Screen = (root, param) => {
           <input type="range" id="latency" min="0" max="${LATENCY_MAX}" step="5" aria-label="Timing offset in milliseconds">
           <p class="hint">On the beat but scored late? Raise this until hits line up.</p>
         </section>
-        <p class="session-lock" id="session-lock">Tempo and music are set before a run. Finish this one to change them.</p>
+        <p class="session-lock" id="session-lock">Pause to change the tempo or music.</p>
       </aside>
       </div>
     </main>`;
@@ -214,6 +214,8 @@ export const practiceScreen: Screen = (root, param) => {
   const staff = new Staff($<HTMLCanvasElement>('staff'), 720);
   const recorder = new Recorder();
   const eng = audio();
+  // Fetch the chosen loop now, so it is ready when the music starts.
+  void eng.preloadGroove(grooveById(settings.groove))?.catch(() => {});
   const clock = new Clock(eng.ctx);
 
   let input: InputSource | null = null;
@@ -275,6 +277,24 @@ export const practiceScreen: Screen = (root, param) => {
     loopsBuilt = 0;
     scorer = new Scorer(strokes, recorder.samples);
     addLoops(0);
+  }
+
+  /**
+   * The tempo changed while paused: stretch the run so it carries on from the
+   * same place in the music. Every song time (notes, the player's moves, the
+   * pause point) is scaled by `f` = old BPM / new BPM; the score so far stays.
+   */
+  function retime(f: number) {
+    for (const st of strokes) {
+      st.t0 *= f;
+      st.t1 *= f;
+    }
+    for (const smp of recorder.samples) smp.t *= f;
+    scorer!.retime(f);
+    ghost?.retime(f);
+    lane.retime(f);
+    pausedAt *= f;
+    loop = buildLoop(exercise.bars, settings.bpm); // later loops at the new tempo
   }
 
   /** Endless run: keep at least one loop ready beyond what the lane can show. */
@@ -581,7 +601,8 @@ export const practiceScreen: Screen = (root, param) => {
   };
 
   function renderSession() {
-    const locked = running;
+    /** Tempo and music can change before a run or while it is paused. */
+    const locked = running && !paused;
     $('bpm').textContent = String(settings.bpm);
     $<HTMLInputElement>('bpm-range').value = String(settings.bpm);
     $<HTMLInputElement>('bpm-range').disabled = locked;
@@ -599,7 +620,7 @@ export const practiceScreen: Screen = (root, param) => {
     });
     root.querySelectorAll<HTMLInputElement>('input[name="length"]').forEach((r) => {
       r.checked = +r.value === settings.lengthSec;
-      r.disabled = locked;
+      r.disabled = running;
     });
     $<HTMLInputElement>('latency').value = String(settings.latencyMs);
     $('latency-v').textContent = `${settings.latencyMs} ms`;
@@ -674,12 +695,16 @@ export const practiceScreen: Screen = (root, param) => {
   root.querySelectorAll<HTMLInputElement>('input[name="groove"]').forEach((r) =>
     r.addEventListener('change', () => {
       settings = saveSettings({ groove: r.value });
+      void eng.preloadGroove(grooveById(settings.groove))?.catch(() => {});
       renderSession();
     }),
   );
   const setBpm = (bpm: number) => {
+    const old = settings.bpm;
     settings = saveSettings({ bpm: Math.min(BPM_MAX, Math.max(BPM_MIN, bpm)) });
-    rebuild();
+    if (settings.bpm === old) return;
+    if (paused) retime(old / settings.bpm);
+    else rebuild();
     renderStatic();
   };
   $('slower').addEventListener('click', () => setBpm(settings.bpm - 5));

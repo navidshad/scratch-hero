@@ -1,15 +1,35 @@
 /**
- * Backing tracks. All sound is made in the browser (Web Audio synths), so
- * there are no audio files and nothing to license: every track is free to
- * use and loops for as long as you play. The tempo follows the practice BPM.
+ * Backing tracks. Two kinds:
+ *  - Recorded loops (`loop`): real drum loops, all CC0 from Freesound (see
+ *    loops/CREDITS.md). They play at their own tempo, sped up or slowed down
+ *    to follow the practice BPM (see loopRate).
+ *  - One synth groove made in the browser (Web Audio), plus the metronome.
  *
- * Patterns are 2 bars of 16th steps (32 chars). x = hit, o = soft hit (ghost note).
+ * Synth patterns are 2 bars of 16th steps (32 chars). x = hit, o = soft hit (ghost note).
  * Bass and chords: one entry per bar, as semitones above A1 (55 Hz); null = no note.
  */
+import breakbeat100 from './loops/breakbeat-100.mp3?url';
+import pianoGroove85 from './loops/piano-groove-85.mp3?url';
+import jazzyKeys100 from './loops/jazzy-keys-100.mp3?url';
+import hiphop86 from './loops/hiphop-86.mp3?url';
+import gritty89 from './loops/gritty-89.mp3?url';
+import slowPiano70 from './loops/slow-piano-70.mp3?url';
+import rap92 from './loops/rap-92.mp3?url';
+
+/** A recorded loop: an audio file whose first `bars` bars (4/4) repeat. */
+export interface LoopFile {
+  url: string;
+  /** The tempo it was recorded at. */
+  bpm: number;
+  /** Bars in one pass of the loop; it repeats from the file's start after them. */
+  bars: number;
+}
 
 export interface Groove {
   id: string;
   name: string;
+  /** Set for a recorded loop; then the synth fields below are empty. */
+  loop?: LoopFile;
   kick: string;
   snare: string;
   hat: string;
@@ -25,12 +45,35 @@ export interface Groove {
   chord?: number[];
 }
 
+/** Seconds of one pass of a loop, at its own tempo. */
+export const loopFileSec = (l: LoopFile) => (l.bars * 4 * 60) / l.bpm;
+
+/**
+ * Playback speed for a loop recorded at `loopBpm` when the practice runs at
+ * `bpm`. 1 = as recorded. Speed changes pitch too (a simple speed-up, like a
+ * turntable's pitch fader), so the further from 1, the stranger it sounds.
+ */
+export function loopRate(bpm: number, loopBpm: number): number {
+  // TODO(human)
+  return bpm / loopBpm;
+}
+
+const recorded = (id: string, name: string, url: string, bpm: number, bars: number): Groove => ({
+  id,
+  name,
+  loop: { url, bpm, bars },
+  kick: '',
+  snare: '',
+  hat: '',
+  swing: 0,
+});
+
 export const GROOVES: Groove[] = [
   { id: 'off', name: 'No music', kick: '', snare: '', hat: '', swing: 0 },
   { id: 'click', name: 'Metronome', kick: '', snare: '', hat: '', swing: 0 },
   {
     id: 'boombap',
-    name: 'Boom bap',
+    name: 'Boom bap (synth)',
     kick: 'x.....x...x.....x.....x..x......',
     snare: '....x.......x.......x.......x...',
     hat: 'x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.',
@@ -39,39 +82,13 @@ export const GROOVES: Groove[] = [
     roots: [0, 5],
     chord: [12, 15, 19, 22],
   },
-  {
-    id: 'breaks',
-    name: 'Funky breaks',
-    kick: 'x.x.......x..x..x.x.......x.....',
-    snare: '....x..o.o..x..o....x..o.o..x.o.',
-    hat: 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx',
-    open: '..............x...............x.',
-    swing: 0.08,
-    bass: 'x.x.......x..x..x.x.......x.....',
-    roots: [0, 3],
-  },
-  {
-    id: 'lofi',
-    name: 'Lo-fi',
-    kick: 'x......x..x.....x......x..x.....',
-    snare: '....x.......x.......x.......x...',
-    hat: 'x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.',
-    swing: 0.3,
-    bass: 'x.........x.....x.........x.....',
-    roots: [5, 3],
-    chord: [12, 16, 19, 23],
-  },
-  {
-    id: 'halftime',
-    name: 'Half-time',
-    kick: 'x.........x.....x.....x.........',
-    snare: '........x...............x.......',
-    hat: 'x...x...x...x...x...x...x...x...',
-    open: '......x...............x.........',
-    swing: 0,
-    bass: 'x...............x.....x.........',
-    roots: [0, 7],
-  },
+  recorded('breakbeat', 'Breakbeat', breakbeat100, 100, 4),
+  recorded('gritty', 'Gritty boom bap', gritty89, 89, 2),
+  recorded('hiphop', 'Hip hop drums', hiphop86, 86, 8),
+  recorded('rap', 'Rap beat', rap92, 92, 28),
+  recorded('piano', 'Piano groove', pianoGroove85, 85, 8),
+  recorded('jazzy', 'Jazzy keys', jazzyKeys100, 100, 12),
+  recorded('slow', 'Slow piano', slowPiano70, 70, 4),
 ];
 
-export const grooveById = (id: string) => GROOVES.find((g) => g.id === id) ?? GROOVES[2];
+export const grooveById = (id: string) => GROOVES.find((g) => g.id === id) ?? GROOVES.find((g) => g.id === 'boombap')!;

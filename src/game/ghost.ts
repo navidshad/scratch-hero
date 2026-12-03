@@ -50,6 +50,12 @@ export class Ghost {
     }
   }
 
+  /** The tempo changed: every song time is now `f` times what it was. */
+  retime(f: number): void {
+    this.at *= f;
+    this.wrongAt *= f;
+  }
+
   /** The scorer found a move that went the wrong way for its note. */
   wrong(t: number): void {
     this.wrongAt = t;

@@ -1,6 +1,6 @@
 import type { Clock } from '../music/clock';
 import { STROKE_TURNS } from '../input/types';
-import type { Groove } from './grooves';
+import { loopFileSec, loopRate, type Groove } from './grooves';
 import { loadCustom } from './custom-voice';
 import { mipLevels } from './mip';
 import { CUE_SEC, voiceById } from './voices';
@@ -44,6 +44,12 @@ export class AudioEngine {
   private timer = 0;
   private nextStep = 0;
   private music: GainNode | null = null;
+  /** Recorded loops, fetched and decoded once each (by url). */
+  private loopBuffers = new Map<string, Promise<AudioBuffer>>();
+  /** The recorded loop now playing, if any. */
+  private loopSrc: AudioBufferSourceNode | null = null;
+  /** Bumped by stopBeat(), so a loop still loading knows not to start. */
+  private beatRun = 0;
   /** The next updateVoice() jumps straight to its position (see resetVoice). */
   private fresh = true;
 
@@ -255,6 +261,55 @@ export class AudioEngine {
     this.music.gain.setValueAtTime(MUSIC_LEVEL, this.ctx.currentTime);
     this.nextStep = -countInBeats * 4;
     this.runBeat(clock, 60 / bpm / 4, groove);
+    void this.playLoop(clock, bpm, groove, 0);
+  }
+
+  /** Fetch and decode a groove's loop file ahead of time (no-op for synth grooves). */
+  preloadGroove(groove: Groove): Promise<AudioBuffer> | null {
+    const l = groove.loop;
+    if (!l) return null;
+    let p = this.loopBuffers.get(l.url);
+    if (!p) {
+      p = fetch(l.url)
+        .then((r) => r.arrayBuffer())
+        .then((b) => this.ctx.decodeAudioData(b));
+      p.catch(() => this.loopBuffers.delete(l.url)); // let a later call try again
+      this.loopBuffers.set(l.url, p);
+    }
+    return p;
+  }
+
+  /**
+   * Start a recorded loop so that song time `at` lands on the matching point
+   * of the loop, at the speed that fits `bpm`. If the file is still loading
+   * when `at` comes, it joins late, at the right place.
+   */
+  private async playLoop(clock: Clock, bpm: number, groove: Groove, at: number) {
+    const l = groove.loop;
+    if (!l) return;
+    const run = this.beatRun;
+    let buf: AudioBuffer;
+    try {
+      buf = await this.preloadGroove(groove)!;
+    } catch {
+      return; // no music rather than no practice
+    }
+    if (run !== this.beatRun) return; // stopped or paused meanwhile
+    const rate = loopRate(bpm, l.bpm);
+    const len = Math.min(loopFileSec(l), buf.duration);
+    const when = clock.toCtx(at);
+    const startAt = Math.max(when, this.ctx.currentTime + 0.01);
+    const songT = at + (startAt - when);
+    const offset = (((songT * rate) % len) + len) % len;
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
+    src.loopStart = 0;
+    src.loopEnd = len;
+    src.playbackRate.value = rate;
+    src.connect(this.music ??= this.makeMusicBus());
+    src.start(startAt, offset);
+    this.loopSrc = src;
   }
 
   /**
@@ -288,6 +343,7 @@ export class AudioEngine {
     this.music.gain.setValueAtTime(MUSIC_LEVEL, clock.toCtx(at) - 0.005);
     this.nextStep = Math.ceil(at / step - 1e-6);
     this.runBeat(clock, step, groove);
+    await this.playLoop(clock, bpm, groove, at);
   }
 
   private runBeat(clock: Clock, step: number, groove: Groove) {
@@ -313,7 +369,7 @@ export class AudioEngine {
       if (beatStart) this.click(clock.toCtx(n * step), n % 16 === 0);
       return;
     }
-    if (gr.id === 'off') return;
+    if (gr.id === 'off' || gr.loop) return;
     // swing pushes the off 16ths (e and a) a little late
     const late = n % 2 === 1 ? gr.swing * step : 0;
     const t = clock.toCtx(n * step + late);
@@ -332,6 +388,10 @@ export class AudioEngine {
 
   stopBeat(): void {
     clearInterval(this.timer);
+    this.beatRun++;
+    this.loopSrc?.stop();
+    this.loopSrc?.disconnect();
+    this.loopSrc = null;
   }
 }
 

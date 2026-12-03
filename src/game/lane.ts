@@ -134,6 +134,13 @@ export class Lane {
     return { future: this.hitY / pps, past: BELOW_HIT / pps, pps };
   }
 
+  /** The tempo changed: every song time is now `f` times what it was. */
+  retime(f: number): void {
+    for (const h of this.hits.values()) h.at *= f;
+    for (const p of this.particles) p.at *= f;
+    if (this.popup) this.popup.at *= f;
+  }
+
   /** A stroke was judged at song time `at`: pop the note and throw confetti. */
   judged(index: number, stroke: Stroke, judgement: Judgement, at: number, label?: string): void {
     const x = colX(stroke.dir);
