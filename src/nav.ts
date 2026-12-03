@@ -41,10 +41,17 @@ export function initNav(): void {
   let opener: HTMLElement | null = null;
   const isOpen = () => document.body.classList.contains('nav-open');
 
-  const render = () => {
+  /**
+   * Build the drawer. `autoOpen`: open the current exercise's group (when the
+   * menu opens). On a redraw while open it is false: only the groups the user
+   * opened stay open (the hashchange handler restores them).
+   */
+  const render = (autoOpen: boolean) => {
     const here = location.hash.split('/').slice(0, 2).join('/');
     const exId = location.hash.startsWith('#/practice/') ? location.hash.split('/')[2] : null;
-    const last = exerciseById(loadSettings().exerciseId);
+    // The exercise in the address wins: on a page change this runs before
+    // the practice screen saves it as the last exercise.
+    const last = exerciseById(exId ?? loadSettings().exerciseId);
     const lastType = scratchById(last.scratchId);
     drawer.innerHTML = `
       <div class="nav-head">
@@ -63,7 +70,7 @@ export function initNav(): void {
         ${SCRATCH_TYPES.filter((t) => t.playable)
           .map(
             (t) => `
-          <details${t.id === last.scratchId ? ' open' : ''}>
+          <details${autoOpen && t.id === last.scratchId ? ' open' : ''}>
             <summary>${t.name}<span>${exercisesFor(t.id).length}</span></summary>
             <ol>${exercisesFor(t.id)
               .map(
@@ -79,7 +86,7 @@ export function initNav(): void {
 
   const open = (from: HTMLElement | null) => {
     opener = from;
-    render();
+    render(true);
     drawer.inert = false;
     drawer.setAttribute('aria-hidden', 'false');
     document.body.classList.add('nav-open');
@@ -146,7 +153,7 @@ export function initNav(): void {
     const openGroups = [...drawer.querySelectorAll('details[open] summary')].map((s) => s.firstChild?.textContent);
     const focused = (document.activeElement as HTMLElement | null)?.getAttribute('href');
     const scroll = drawer.scrollTop;
-    render();
+    render(false);
     drawer.querySelectorAll('details').forEach((d) => {
       if (openGroups.includes(d.querySelector('summary')?.firstChild?.textContent)) d.open = true;
     });
