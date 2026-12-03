@@ -89,11 +89,17 @@ export const practiceScreen: Screen = (root, param) => {
 
       <div class="lane-wrap" id="lane-wrap">
         <canvas id="lane" aria-label="Practice lane"></canvas>
-        <div class="lane-msg" id="lane-msg">
-          <span class="big" id="msg-big">Press play</span>
+        <!-- Before a run: the same dimmed overlay as the pause menu, so the text never mixes with the notes. -->
+        <div class="lane-overlay lane-msg" id="lane-msg">
+          <span class="big" id="msg-big"></span>
           <span class="small" id="msg-small"></span>
+          <span class="notice hidden" id="msg-notice"></span>
+          <div class="pause-actions">
+            <button class="btn primary" id="msg-play">${PLAY_ICON}<span>Play</span></button>
+          </div>
+          <span class="keys" id="msg-keys"></span>
         </div>
-        <div class="pause-menu hidden" id="pause-menu" role="dialog" aria-labelledby="pause-title">
+        <div class="lane-overlay pause-menu hidden" id="pause-menu" role="dialog" aria-labelledby="pause-title">
           <span class="big" id="pause-title">Paused</span>
           <span class="small" id="pause-info"></span>
           <div class="pause-actions">
@@ -183,6 +189,8 @@ export const practiceScreen: Screen = (root, param) => {
   /** The first sample after a resume restarts move reading (see Scorer.resync). */
   let needResync = false;
   let audioOn = false;
+  /** A problem to show on the start overlay (e.g. the controller is missing). */
+  let notice = '';
   let raf = 0;
 
   const beatSec = () => 60 / settings.bpm;
@@ -268,7 +276,14 @@ export const practiceScreen: Screen = (root, param) => {
       $('pause-info').textContent = `${fmtTime(Math.max(0, pausedAt))} played · ${$('acc').textContent} so far. Resume counts you in again.`;
     }
     if (!running) {
+      $('msg-big').textContent = exercise.title;
       $('msg-small').textContent = `${t.tip} It loops until you pause and finish.`;
+      $('msg-notice').textContent = notice;
+      $('msg-notice').classList.toggle('hidden', !notice);
+      $('msg-keys').innerHTML =
+        input instanceof MidiInput && input.hasPlay
+          ? 'or press <kbd>Enter</kbd>, or Play on your controller'
+          : 'or press <kbd>Enter</kbd>';
       $('time').textContent = '0:00';
       $('loops').textContent = '';
     }
@@ -283,8 +298,7 @@ export const practiceScreen: Screen = (root, param) => {
       if (dev && map?.fader && map.jog) {
         input = new MidiInput(dev, map);
       } else {
-        $('msg-big').textContent = 'Controller not found';
-        $('msg-small').textContent = 'Using keyboard for now. Go back to set up your controller.';
+        notice = 'Controller not found: using the keyboard for now. Set it up again from Home.';
       }
     }
     input ??= new KeyboardInput($('lane-wrap'));
@@ -472,6 +486,7 @@ export const practiceScreen: Screen = (root, param) => {
   /** The main button and Enter: play, pause, or resume. */
   const toggle = () => (!running ? start() : paused ? resume() : pause());
   $('play').addEventListener('click', toggle);
+  $('msg-play').addEventListener('click', toggle);
   $('resume').addEventListener('click', resume);
   $('restart').addEventListener('click', () => {
     stop(false);
