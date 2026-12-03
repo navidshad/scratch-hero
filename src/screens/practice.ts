@@ -9,7 +9,7 @@ import { Staff, type StaffBar, type StaffFrame } from '../game/staff';
 import { KeyboardInput } from '../input/keyboard';
 import { getMidiAccess, listInputs, MidiInput } from '../input/midi';
 import { Recorder } from '../input/recorder';
-import { STROKE_TURNS, type ControlState, type InputSource } from '../input/types';
+import { travel, type ControlState, type InputSource } from '../input/types';
 import { EXERCISES, exerciseById, exercisesFor, scratchById, type Exercise } from '../music/catalog';
 import { Clock } from '../music/clock';
 import { movesInBar } from '../music/notation';
@@ -341,8 +341,6 @@ export const practiceScreen: Screen = (root, param) => {
     };
   }
 
-  /** How far the record has moved, in strokes, never clamped (so any size of move counts). */
-  const travel = (s: ControlState) => s.jogTurns / STROKE_TURNS;
 
   function record(t: number, pos: number, fader: number) {
     if (paused || t < holdUntil) return;
@@ -420,7 +418,9 @@ export const practiceScreen: Screen = (root, param) => {
 
   function frame() {
     raf = requestAnimationFrame(frame);
-    const st: ControlState = input?.state() ?? { recordPos: 0, fader: 0, touch: false, jogTurns: 0 };
+    // While Listen plays, the virtual player's hands are shown on the jog and fader.
+    const hands = demo?.input ?? input;
+    const st: ControlState = hands?.state() ?? { recordPos: 0, fader: 0, touch: false, jogTurns: 0 };
     let now = -beatSec();
     let countIn: number | null = null;
 
@@ -455,7 +455,7 @@ export const practiceScreen: Screen = (root, param) => {
       addLoops(now);
     }
 
-    // While the demo plays, it drives the voice.
+    // While Listen plays, the demo feeds the voice from the same hands.
     if (audioOn && !demo) eng.updateVoice(travel(st), st.fader);
     const past = lane.visibleRange(settings.bpm).past;
     lane.draw({
@@ -474,7 +474,8 @@ export const practiceScreen: Screen = (root, param) => {
 
     // jog + fader mini views. The needle turns 1:1 with the real wheel.
     $('jog-needle').setAttribute('transform', `rotate(${(st.jogTurns * 360) % 360} 70 70)`);
-    $('jog-v').textContent = lane.motion === 1 ? '→ push' : lane.motion === -1 ? '← pull' : 'still';
+    const motion = demo ? demo.input.motion() : lane.motion;
+    $('jog-v').textContent = motion === 1 ? '→ push' : motion === -1 ? '← pull' : 'still';
     // CSS places the cap from this (0 = left end, 1 = right end), at any cap size.
     $('fader-cap').style.setProperty('--f', String(st.fader));
     $('fader-v').textContent = st.fader < 0.02 ? 'closed' : `${Math.round(st.fader * 100)}% open`;

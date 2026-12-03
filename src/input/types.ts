@@ -26,7 +26,8 @@ export interface Sample {
 }
 
 export interface InputSource {
-  readonly kind: 'midi' | 'keyboard';
+  /** auto = the virtual player (input/auto.ts) that plays the Listen demo. */
+  readonly kind: 'midi' | 'keyboard' | 'auto';
   state(): ControlState;
   /** Called on every change with performance.now() time of the event. */
   onChange: ((s: ControlState, perfMs: number) => void) | null;
@@ -80,5 +81,11 @@ export const emptyMap = (): ControllerMap => ({ v: MAP_VERSION, fader: null, jog
 
 /** One full push in the lane = this part of a jog turn. */
 export const STROKE_TURNS = 0.25;
+
+/**
+ * How far the record has moved, in strokes, never clamped (so any size of
+ * move counts). The voice and the scoring both hear the hands through this.
+ */
+export const travel = (s: ControlState) => s.jogTurns / STROKE_TURNS;
 
 export const clampPos = (p: number) => Math.min(POS_MAX, Math.max(POS_MIN, p));

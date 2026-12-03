@@ -1,28 +1,43 @@
 import type { Clock } from '../music/clock';
+import { STROKE_TURNS } from '../input/types';
 import type { Groove } from './grooves';
+import workletUrl from './voice-worklet.ts?worker&url';
 
 /**
- * All sound: the metronome (kick + hat) and the scratch voice, a looping
- * "ahh" sample whose speed follows the record and volume follows the fader.
+ * All sound: the metronome and backing music, and the scratch voice: an
+ * "ahh" sample locked to the record (see voice-worklet.ts), heard through
+ * the crossfader.
  */
 
 /** Volume of the backing music bus. */
 const MUSIC_LEVEL = 0.8;
+/** Volume of the scratch voice with the fader open. */
+const VOICE_LEVEL = 0.6;
+/** Seconds of sound in one full turn of the record (33⅓ RPM). */
+const TURN_SEC = 60 / (100 / 3);
+/** Seconds of sound one stroke (a full push) plays. */
+const STROKE_SEC = STROKE_TURNS * TURN_SEC;
+/** Near-silence before the "ahh" starts: where the record sits at position 0 (cued up). */
+const CUE_SEC = 0.15;
+/**
+ * Scratch crossfaders are "cut-in": the sound is fully on after the first
+ * few millimetres. This is that point, as part of the fader's travel.
+ */
+const CUT_IN = 0.08;
+
+/** Fader position (0..1) to voice volume (0..1), with a cut-in curve. */
+export const faderGain = (fader: number) => Math.min(1, Math.max(0, fader) / CUT_IN);
+
 export class AudioEngine {
   readonly ctx: AudioContext;
   private master: GainNode;
   private noise: AudioBuffer;
-  private voice: { fwd: GainNode; rev: GainNode; srcs: AudioBufferSourceNode[] } | null = null;
-  private sample: { fwd: AudioBuffer; rev: AudioBuffer } | null = null;
+  private voice: { pos: AudioParam; gain: AudioParam } | null = null;
+  private voiceLoading: Promise<void> | null = null;
   private timer = 0;
   private nextStep = 0;
   private music: GainNode | null = null;
-
-  // record speed tracking
-  private lastPos = 0;
-  private lastT = 0;
-  private vel = 0;
-  /** The next updateVoice() only takes the position in (no jump from an old one). */
+  /** The next updateVoice() jumps straight to its position (see resetVoice). */
   private fresh = true;
 
   constructor() {
@@ -38,83 +53,75 @@ export class AudioEngine {
   /** Must run from a user gesture (click / key) or the browser keeps audio muted. */
   async resume(): Promise<void> {
     if (this.ctx.state !== 'running') await this.ctx.resume();
-    if (!this.voice) this.startVoice();
+    await (this.voiceLoading ??= this.startVoice());
   }
 
-  /** Synth vocal "ahh": a few formants on a wobbling pitch, plus some noise. */
-  private makeSample() {
+  /**
+   * Synth vocal "ahh" (a few formants on a wobbling pitch, plus some noise),
+   * cued up: a short silence, then the voice starts sharply, like a sample
+   * marked on a scratch record.
+   */
+  private makeSample(): Float32Array {
     const sr = this.ctx.sampleRate;
-    const len = Math.floor(sr * 1.2);
-    const fwd = this.ctx.createBuffer(1, len, sr);
-    const d = fwd.getChannelData(0);
+    const cue = Math.floor(sr * CUE_SEC);
+    const len = cue + Math.floor(sr * 1.4);
+    const d = new Float32Array(len);
     let max = 0;
-    for (let i = 0; i < len; i++) {
-      const t = i / sr;
+    for (let i = cue; i < len; i++) {
+      const t = (i - cue) / sr;
       const f0 = 110 + 18 * Math.sin(t * 7);
+      // The vowel opens a little over time ("ah" → "aah"), so a push and a pull sound different.
+      const f1 = 700 + 150 * Math.min(1, t / 0.6);
       let v = 0;
       for (let h = 1; h <= 36; h++) {
         const fr = f0 * h;
         const w =
-          Math.exp(-(((fr - 800) / 250) ** 2)) +
+          Math.exp(-(((fr - f1) / 250) ** 2)) +
           0.7 * Math.exp(-(((fr - 1300) / 300) ** 2)) +
           0.3 * Math.exp(-(((fr - 2600) / 500) ** 2));
         v += w * Math.sin(2 * Math.PI * fr * t);
       }
       v += (Math.random() - 0.5) * 0.6;
-      d[i] = v;
-      max = Math.max(max, Math.abs(v));
+      // sharp start, slow fade
+      const env = Math.min(1, t / 0.006) * (1 - 0.35 * Math.min(1, t / 1.4));
+      d[i] = v * env;
+      max = Math.max(max, Math.abs(d[i]));
     }
-    for (let i = 0; i < len; i++) d[i] /= max;
-    const rev = this.ctx.createBuffer(1, len, sr);
-    const r = rev.getChannelData(0);
-    for (let i = 0; i < len; i++) r[i] = d[len - 1 - i];
-    return { fwd, rev };
+    for (let i = cue; i < len; i++) d[i] /= max;
+    return d;
   }
 
-  private startVoice() {
-    this.sample ??= this.makeSample();
+  private async startVoice() {
+    await this.ctx.audioWorklet.addModule(workletUrl);
+    const node = new AudioWorkletNode(this.ctx, 'scratch-voice', { numberOfInputs: 0, outputChannelCount: [1] });
+    node.port.postMessage(this.makeSample());
+    // A record standing still reads one value over and over (a DC offset): the high-pass removes it.
     const hp = this.ctx.createBiquadFilter();
     hp.type = 'highpass';
     hp.frequency.value = 180;
-    hp.connect(this.master);
-    const mk = (buf: AudioBuffer) => {
-      const g = this.ctx.createGain();
-      g.gain.value = 0;
-      const s = this.ctx.createBufferSource();
-      s.buffer = buf;
-      s.loop = true;
-      s.connect(g).connect(hp);
-      s.start();
-      return { g, s };
-    };
-    const f = mk(this.sample.fwd);
-    const b = mk(this.sample.rev);
-    this.voice = { fwd: f.g, rev: b.g, srcs: [f.s, b.s] };
+    node.connect(hp).connect(this.master);
+    this.voice = { pos: node.parameters.get('pos')!, gain: node.parameters.get('gain')! };
+    this.fresh = true;
   }
 
-  /** Call every frame with the record position (strokes) and fader (0..1). */
+  /**
+   * Call every frame with the record position (strokes) and the fader (0..1),
+   * from whoever is playing: the player's controller or the virtual player.
+   */
   updateVoice(pos: number, fader: number): void {
     if (!this.voice) return;
     const t = this.ctx.currentTime;
+    const at = (CUE_SEC + pos * STROKE_SEC) * this.ctx.sampleRate;
     if (this.fresh) {
+      // Jump there in silence; the fader opens from the next frame on.
       this.fresh = false;
-      this.lastPos = pos;
-      this.lastT = t;
+      this.voice.pos.cancelScheduledValues(t);
+      this.voice.pos.setValueAtTime(at, t);
       return;
     }
-    const dt = t - this.lastT;
-    if (dt <= 0) return;
-    const raw = (pos - this.lastPos) / dt;
-    this.vel += (raw - this.vel) * Math.min(1, dt / 0.03);
-    this.lastPos = pos;
-    this.lastT = t;
-
-    const speed = Math.abs(this.vel);
-    const rate = Math.min(3, Math.max(0.05, speed / 2.5));
-    const level = speed > 0.3 ? 0.55 * fader * Math.min(1, speed / 1.5) : 0;
-    for (const s of this.voice.srcs) s.playbackRate.setTargetAtTime(rate, t, 0.01);
-    this.voice.fwd.gain.setTargetAtTime(this.vel > 0 ? level : 0, t, 0.008);
-    this.voice.rev.gain.setTargetAtTime(this.vel < 0 ? level : 0, t, 0.008);
+    // Frames come ~60 times a second: glide between them so the pitch is smooth.
+    this.voice.pos.setTargetAtTime(at, t, 0.008);
+    this.voice.gain.setTargetAtTime(VOICE_LEVEL * faderGain(fader), t, 0.002);
   }
 
   /**
@@ -123,12 +130,8 @@ export class AudioEngine {
    * so the jump between their positions is not heard as a fast move.
    */
   resetVoice(): void {
-    this.vel = 0;
     this.fresh = true;
-    if (!this.voice) return;
-    const t = this.ctx.currentTime;
-    this.voice.fwd.gain.setTargetAtTime(0, t, 0.008);
-    this.voice.rev.gain.setTargetAtTime(0, t, 0.008);
+    this.voice?.gain.setTargetAtTime(0, this.ctx.currentTime, 0.004);
   }
 
   private click(t: number, high: boolean) {
