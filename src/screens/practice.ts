@@ -82,26 +82,26 @@ export const practiceScreen: Screen = (root, param) => {
         </div>
       </div>
 
-      <div class="controls-view">
-        <div class="ctl">
-          <svg width="72" height="72" viewBox="0 0 140 140" fill="none" role="img" aria-label="Jog wheel">
-            <circle cx="70" cy="70" r="62" fill="#0f121a" stroke="#2a3142" stroke-width="8"/>
-            <g id="jog-needle"><path d="M70 46V20" stroke="#e9ecf4" stroke-width="6" stroke-linecap="round"/></g>
-          </svg>
-          <div class="step-col"><span class="k">Jog · way</span><span class="v" style="color:var(--blue)" id="jog-v">still</span></div>
-        </div>
-        <div class="ctl">
-          <div class="fader-view"><div class="track"></div><div class="cap" id="fader-cap"></div></div>
-          <div class="step-col"><span class="k">Fader · ink</span><span class="v" style="color:var(--amber)" id="fader-v">closed</span></div>
-        </div>
-      </div>
-
-      <div class="transport">
+      <!-- One bar under the lane: play and time, what the jog and fader are doing, session settings. -->
+      <div class="deck-bar">
         <button class="play-btn" id="play" aria-label="Play">${PLAY_ICON}</button>
-        <span class="clock" id="time">0:00</span>
-        <span class="loops" id="loops"></span>
-        <span class="spacer"></span>
-        <button class="session-chip" id="session-chip" aria-controls="session"></button>
+        <div class="time-col">
+          <span class="clock" id="time">0:00</span>
+          <span class="loops" id="loops"></span>
+        </div>
+        <span class="sep" aria-hidden="true"></span>
+        <div class="ctl jog-ctl">
+          <svg width="44" height="44" viewBox="0 0 140 140" fill="none" role="img" aria-label="Jog wheel">
+            <circle cx="70" cy="70" r="62" fill="#0f121a" stroke="#2a3142" stroke-width="10"/>
+            <g id="jog-needle"><path d="M70 50V18" stroke="#e9ecf4" stroke-width="10" stroke-linecap="round"/></g>
+          </svg>
+          <div class="step-col"><span class="k">Jog</span><span class="v" style="color:var(--blue)" id="jog-v">still</span></div>
+        </div>
+        <div class="ctl fader-ctl">
+          <div class="fader-view"><div class="track"></div><div class="cap" id="fader-cap"></div></div>
+          <div class="step-col"><span class="k">Fader</span><span class="v" style="color:var(--amber)" id="fader-v">closed</span></div>
+        </div>
+        <button class="session-chip" id="session-chip" aria-controls="session" aria-label="Session settings">${SLIDERS_ICON}<span><b id="chip-bpm"></b> BPM<span class="chip-groove" id="chip-groove"></span></span></button>
       </div>
       <p class="kbd-help hidden" id="kbd-help">Drag in the lane or hold <kbd>←</kbd> <kbd>→</kbd> to move the record · hold <kbd>Space</kbd> to open the fader · <kbd>Enter</kbd> play / pause</p>
 
@@ -391,7 +391,8 @@ export const practiceScreen: Screen = (root, param) => {
     // jog + fader mini views. The needle turns 1:1 with the real wheel.
     $('jog-needle').setAttribute('transform', `rotate(${(st.jogTurns * 360) % 360} 70 70)`);
     $('jog-v').textContent = lane.motion === 1 ? '→ push' : lane.motion === -1 ? '← pull' : 'still';
-    $('fader-cap').style.left = `${13 + st.fader * 194}px`;
+    // The cap's centre runs from 12px to (width - 12px): the track's ends.
+    $('fader-cap').style.left = `calc(${st.fader * 100}% + ${12 - 24 * st.fader}px)`;
     $('fader-v').textContent = st.fader < 0.02 ? 'closed' : `${Math.round(st.fader * 100)}% open`;
   }
 
@@ -424,7 +425,8 @@ export const practiceScreen: Screen = (root, param) => {
     $<HTMLInputElement>('latency').value = String(settings.latencyMs);
     $('latency-v').textContent = `${settings.latencyMs} ms`;
     $('session-lock').classList.toggle('hidden', !locked);
-    $('session-chip').textContent = `${settings.bpm} BPM · ${grooveById(settings.groove).name}`;
+    $('chip-bpm').textContent = String(settings.bpm);
+    $('chip-groove').textContent = ` · ${grooveById(settings.groove).name}`;
   }
 
   const showDetails = (open: boolean) => {

@@ -199,14 +199,11 @@ body.nav-open .nav-drawer { transform: none; visibility: visible; }
 .pause-menu .small { font-size: 14px; color: var(--text-2); max-width: 420px; line-height: 1.5; }
 .pause-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 8px; }
 .pause-actions .btn:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
-.controls-view { width: 720px; max-width: 100%; min-height: 96px; display: flex; align-items: center; justify-content: center; gap: 40px; flex-wrap: wrap; padding: 12px 0; }
 .ctl { display: flex; align-items: center; gap: 14px; }
 .ctl .k { font-size: 12px; color: var(--text-3); }
 .ctl .v { font-weight: 600; font-size: 15px; }
-.fader-view { position: relative; width: 220px; height: 44px; }
 .fader-view .track { position: absolute; left: 0; right: 0; top: 17px; height: 10px; border-radius: 5px; background: linear-gradient(90deg, rgba(56, 189, 248, .12), var(--blue)); }
 .fader-view .cap { position: absolute; top: 0; width: 26px; height: 44px; border-radius: 8px; background: var(--text); transform: translateX(-13px); }
-.transport { width: 720px; max-width: 100%; height: 56px; display: flex; align-items: center; gap: 20px; }
 .play-btn { width: 44px; height: 44px; border-radius: 22px; border: 0; background: var(--blue); display: flex; align-items: center; justify-content: center; cursor: pointer; flex: none; }
 .progress { flex: 1; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
 .progress > div { height: 6px; border-radius: 3px; background: var(--blue); width: 0; }
@@ -264,9 +261,40 @@ kbd { font-family: var(--body); font-size: 12px; border: 1px solid var(--line-2)
 .staff-wrap { width: 720px; max-width: 100%; aspect-ratio: 720 / 132; border-radius: 16px 16px 0 0; overflow: hidden; background: var(--lane); border-bottom: 1px solid var(--line); }
 .staff-wrap canvas { width: 100%; height: 100%; display: block; }
 .staff-wrap + .lane-wrap { border-radius: 0 0 16px 16px; }
-.transport .clock { font-family: var(--display); font-weight: 700; font-size: 17px; min-width: 44px; font-variant-numeric: tabular-nums; }
-.transport .loops { font-size: 13px; color: var(--text-3); }
-.transport .spacer { flex: 1; }
+
+/* ── practice: the bar under the lane (play, time, jog, fader, session) ── */
+.deck-bar {
+  width: 720px; max-width: 100%; box-sizing: border-box; margin-top: 12px; padding: 10px 14px;
+  display: flex; align-items: center; gap: 16px;
+  background: var(--card); border: 1px solid var(--line); border-radius: 16px;
+}
+.time-col { display: flex; flex-direction: column; min-width: 64px; }
+.time-col .clock { font-family: var(--display); font-weight: 700; font-size: 17px; font-variant-numeric: tabular-nums; }
+.time-col .loops { font-size: 12px; color: var(--text-3); white-space: nowrap; }
+.deck-bar .sep { width: 1px; align-self: stretch; margin: 4px 0; background: var(--line); }
+.deck-bar .ctl { gap: 10px; }
+.deck-bar .ctl .v { font-size: 13px; white-space: nowrap; }
+.deck-bar .step-col { min-width: 62px; }
+.jog-ctl svg { flex: none; }
+.fader-ctl { flex: 1; min-width: 0; }
+.fader-view { position: relative; flex: 1; min-width: 72px; height: 36px; }
+.fader-view .track { top: 13px; }
+.fader-view .cap { height: 36px; width: 24px; transform: translateX(-12px); }
+.session-chip {
+  display: inline-flex; align-items: center; gap: 8px; flex: none; padding: 8px 12px;
+  border-radius: 10px; border: 1px solid var(--line-2); background: transparent;
+  color: var(--text-2); font-size: 13px; cursor: pointer; white-space: nowrap;
+}
+.session-chip b { color: var(--text); }
+.session-chip:hover { color: var(--text); background: var(--lane); }
+
+/* Narrow: same single row, without the words. The lane already shows push / pull. */
+@media (max-width: 760px) {
+  .deck-bar { gap: 10px; padding: 8px 10px; margin-top: 8px; }
+  .deck-bar .step-col, .deck-bar .sep, .chip-groove { display: none; }
+  .time-col { min-width: 44px; }
+  .session-chip { padding: 8px 10px; gap: 6px; }
+}
 
 /* ── practice: session card (tempo, music, timing) ──
    Wide screens: a card pinned top right, beside the lane.
@@ -301,8 +329,6 @@ kbd { font-family: var(--body); font-size: 12px; border: 1px solid var(--line-2)
 .groove input:focus-visible + span { outline: 2px solid var(--blue); outline-offset: 2px; }
 .groove input:disabled + span { opacity: .45; cursor: default; }
 .session-lock { margin: 0; font-size: 12px; line-height: 1.45; color: var(--amber); }
-.session-chip { padding: 8px 12px; border-radius: 10px; border: 1px solid var(--line-2); background: transparent; color: var(--text-2); font-size: 13px; cursor: pointer; white-space: nowrap; }
-.session-chip:hover { color: var(--text); background: var(--card); }
 .panel-scrim { position: fixed; inset: 0; z-index: 30; background: rgba(5,6,10,.6); opacity: 0; pointer-events: none; transition: opacity .2s; }
 
 @media (min-width: 1100px) {
