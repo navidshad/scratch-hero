@@ -207,8 +207,13 @@ kbd { font-family: var(--body); font-size: 12px; border: 1px solid var(--line-2)
 
 /* ── practice: exercise info + staff ── */
 .practice .head .l .btn.small { white-space: nowrap; }
-.ex-focus { width: 720px; max-width: 100%; margin: 0 0 10px; font-size: 14px; line-height: 1.5; color: var(--text-2); }
-.ex-focus b { color: var(--text); }
+.practice .head { position: relative; }
+.details { position: absolute; top: 52px; left: 40px; z-index: 5; width: 360px; max-width: calc(100vw - 32px); padding: 14px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 32px rgba(0,0,0,.45); font-size: 14px; line-height: 1.5; color: var(--text-2); }
+.details p { margin: 0 0 10px; color: var(--text); }
+.details dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; margin: 0; }
+.details dt { font-weight: 600; color: var(--text); }
+.details dd { margin: 0; }
+.details .fader-note { white-space: normal; }
 .fader-note { color: var(--amber); white-space: nowrap; }
 .staff-wrap { width: 720px; max-width: 100%; aspect-ratio: 720 / 132; border-radius: 16px 16px 0 0; overflow: hidden; background: var(--lane); border-bottom: 1px solid var(--line); }
 .staff-wrap canvas { width: 100%; height: 100%; display: block; }

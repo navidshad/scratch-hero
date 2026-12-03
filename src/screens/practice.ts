@@ -45,11 +45,12 @@ export const practiceScreen: Screen = (root, param) => {
         <div class="l">
           <a class="icon-btn" href="#/connect" aria-label="Back to setup"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M12 4l-6 6 6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
           <select class="scratch-select" id="exercise" aria-label="Exercise">${options}</select>
+          <button class="icon-btn" id="details-btn" aria-label="Exercise details" aria-expanded="false" aria-controls="details"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="8" stroke="currentColor" stroke-width="1.8"/><path d="M10 9v5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="10" cy="6.2" r="1.2" fill="currentColor"/></svg></button>
           <a class="btn small" href="#/lessons">All lessons</a>
         </div>
         <div class="score"><span id="acc">–</span><span class="combo" id="combo"></span></div>
+        <div class="details hidden" id="details" role="dialog" aria-label="Exercise details"></div>
       </div>
-      <p class="ex-focus" id="focus"></p>
 
       <div class="staff-wrap">
         <canvas id="staff" aria-label="Rhythm of the exercise as music notes"></canvas>
@@ -162,7 +163,13 @@ export const practiceScreen: Screen = (root, param) => {
   function renderStatic() {
     const t = scratchById(exercise.scratchId);
     $<HTMLSelectElement>('exercise').value = exercise.id;
-    $('focus').innerHTML = `<b>${t.name}</b> · ${exercise.title} — ${exercise.focus} <span class="fader-note">Fader: ${t.fader}</span>`;
+    $('details').innerHTML = `
+      <p>${exercise.focus}</p>
+      <dl>
+        <dt>${t.name}</dt><dd>${t.how}</dd>
+        <dt>Fader</dt><dd class="fader-note">${t.fader}</dd>
+        <dt>Tempo</dt><dd>Start around ${exercise.bpm} BPM.</dd>
+      </dl>`;
     $('bpm').textContent = String(settings.bpm);
     $<HTMLSelectElement>('groove').value = settings.groove;
     $<HTMLButtonElement>('slower').disabled = running || settings.bpm <= BPM_MIN;
@@ -282,6 +289,18 @@ export const practiceScreen: Screen = (root, param) => {
   }
 
   // ── events ──
+  const showDetails = (open: boolean) => {
+    $('details').classList.toggle('hidden', !open);
+    $('details-btn').setAttribute('aria-expanded', String(open));
+  };
+  $('details-btn').addEventListener('click', (e) => {
+    e.stopPropagation();
+    showDetails($('details').classList.contains('hidden'));
+  });
+  const onDocClick = (e: MouseEvent) => {
+    if (!$('details').contains(e.target as Node)) showDetails(false);
+  };
+  document.addEventListener('click', onDocClick);
   $('play').addEventListener('click', () => (running ? stop(true) : start()));
   $<HTMLSelectElement>('exercise').addEventListener('change', (e) => {
     exercise = exerciseById((e.target as HTMLSelectElement).value);
@@ -303,7 +322,10 @@ export const practiceScreen: Screen = (root, param) => {
   const onKey = (e: KeyboardEvent) => {
     if ((e.target as HTMLElement).tagName === 'SELECT') return;
     if (e.code === 'Enter' && !e.repeat) running ? stop(true) : start();
-    if (e.code === 'Escape' && running) stop(false);
+    if (e.code === 'Escape') {
+      if (!$('details').classList.contains('hidden')) showDetails(false);
+      else if (running) stop(false);
+    }
   };
   window.addEventListener('keydown', onKey);
   const onResize = () => {
@@ -322,6 +344,7 @@ export const practiceScreen: Screen = (root, param) => {
     if (running) stop(false);
     input?.dispose();
     window.removeEventListener('keydown', onKey);
+    document.removeEventListener('click', onDocClick);
     window.removeEventListener('resize', onResize);
   };
 };
