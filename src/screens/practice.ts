@@ -28,6 +28,15 @@ const PAUSE_ICON = `<svg width="18" height="18" viewBox="0 0 20 20" aria-hidden=
 const SLIDERS_ICON = `<svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3 6h8M15 6h2M3 14h2M9 14h8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="13" cy="6" r="2" stroke="currentColor" stroke-width="1.8"/><circle cx="7" cy="14" r="2" stroke="currentColor" stroke-width="1.8"/></svg>`;
 const CLOSE_ICON = `<svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M5 5l10 10M15 5 5 15" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>`;
 const LATENCY_MAX = 200;
+/** Run lengths offered in the session card, in seconds (0 = endless). */
+const LENGTHS: [number, string][] = [
+  [0, 'Endless'],
+  [60, '1 min'],
+  [120, '2 min'],
+  [300, '5 min'],
+];
+/** Circumference of the HUD's time ring (r = 17). */
+const RING = 2 * Math.PI * 17;
 
 /**
  * How to play, the same on every exercise: the second half of the ⓘ panel.
@@ -72,7 +81,6 @@ export const practiceScreen: Screen = (root, param) => {
           <a class="btn small" href="#/lessons">All lessons</a>
         </div>
         <div class="r">
-          <div class="score"><span id="acc">–</span><span class="combo" id="combo"></span></div>
           <button class="icon-btn panel-btn" id="panel-btn" aria-label="Session settings" aria-expanded="false" aria-controls="session">${SLIDERS_ICON}</button>
         </div>
         <div class="details hidden" id="details" role="dialog" aria-label="Exercise details and controls"></div>
@@ -84,6 +92,20 @@ export const practiceScreen: Screen = (root, param) => {
 
       <div class="lane-wrap" id="lane-wrap">
         <canvas id="lane" aria-label="Practice lane"></canvas>
+        <!-- During a run: accuracy and combo, and in a timed run the time left on a ring. -->
+        <div class="lane-hud hidden" id="hud">
+          <div class="hud-ring hidden" id="hud-ring" role="timer" aria-label="Time left">
+            <svg width="44" height="44" viewBox="0 0 44 44" aria-hidden="true">
+              <circle cx="22" cy="22" r="17" fill="none" stroke="var(--line)" stroke-width="4"/>
+              <circle id="hud-arc" cx="22" cy="22" r="17" fill="none" stroke="var(--blue)" stroke-width="4" stroke-linecap="round" transform="rotate(-90 22 22)" stroke-dasharray="${RING}" stroke-dashoffset="0"/>
+            </svg>
+            <span id="hud-left"></span>
+          </div>
+          <div class="hud-score">
+            <span class="k">Accuracy</span>
+            <span class="v"><b id="acc">–</b><span class="combo" id="combo"></span></span>
+          </div>
+        </div>
         <!-- Before a run: the same dimmed overlay as the pause menu, so the text never mixes with the notes. -->
         <div class="lane-overlay lane-msg" id="lane-msg">
           <span class="big" id="msg-big"></span>
@@ -143,6 +165,12 @@ export const practiceScreen: Screen = (root, param) => {
           </div>
           <input type="range" id="bpm-range" min="${BPM_MIN}" max="${BPM_MAX}" step="5" aria-label="Tempo in BPM">
           <button class="link-btn" id="bpm-lesson"></button>
+        </section>
+        <section>
+          <h3>Length</h3>
+          <div class="grooves four" role="radiogroup" aria-label="Run length">
+            ${LENGTHS.map(([sec, name]) => `<label class="groove"><input type="radio" name="length" value="${sec}"><span>${name}</span></label>`).join('')}
+          </div>
         </section>
         <section>
           <h3>Music</h3>
@@ -264,13 +292,18 @@ export const practiceScreen: Screen = (root, param) => {
     $('play').innerHTML = playing ? PAUSE_ICON : PLAY_ICON;
     $('play').setAttribute('aria-label', playing ? 'Pause' : paused ? 'Resume' : 'Play');
     $('lane-msg').classList.toggle('hidden', running);
+    $('hud').classList.toggle('hidden', !running);
+    $('hud-ring').classList.toggle('hidden', !settings.lengthSec);
     $('pause-menu').classList.toggle('hidden', !paused);
     if (paused) {
       $('pause-info').textContent = `${fmtTime(Math.max(0, pausedAt))} played · ${$('acc').textContent} so far. Resume counts you in again.`;
     }
     if (!running) {
       $('msg-big').textContent = exercise.title;
-      $('msg-small').textContent = `${t.tip} It loops until you pause and finish.`;
+      const len = LENGTHS.find(([sec]) => sec === settings.lengthSec)?.[1];
+      $('msg-small').textContent = settings.lengthSec
+        ? `${t.tip} It loops for ${len}, then shows your score.`
+        : `${t.tip} It loops until you pause and finish.`;
       $('msg-notice').textContent = notice;
       $('msg-notice').classList.toggle('hidden', !notice);
       $('msg-keys').innerHTML =
@@ -404,6 +437,13 @@ export const practiceScreen: Screen = (root, param) => {
       $('acc').textContent = sum.total ? `${Math.round(sum.accuracy)}%` : '–';
       $('combo').textContent = scorer!.combo > 1 ? `×${scorer!.combo}` : '';
       $('time').textContent = fmtTime(Math.max(0, now));
+      if (settings.lengthSec) {
+        const t = Math.max(0, now);
+        $('hud-arc').setAttribute('stroke-dashoffset', String(RING * Math.min(1, t / settings.lengthSec)));
+        $('hud-left').textContent = fmtTime(Math.max(0, Math.ceil(settings.lengthSec - t)));
+        // Time's up: end the run and show the score.
+        if (now >= settings.lengthSec && !paused) return stop(true);
+      }
       $('loops').textContent = now >= 0 ? `Loop ${Math.floor(now / loopSec()) + 1}` : 'Get ready';
     }
 
@@ -457,6 +497,10 @@ export const practiceScreen: Screen = (root, param) => {
       r.checked = r.value === settings.groove;
       r.disabled = locked;
     });
+    root.querySelectorAll<HTMLInputElement>('input[name="length"]').forEach((r) => {
+      r.checked = +r.value === settings.lengthSec;
+      r.disabled = locked;
+    });
     $<HTMLInputElement>('latency').value = String(settings.latencyMs);
     $('latency-v').textContent = `${settings.latencyMs} ms`;
     $('session-lock').classList.toggle('hidden', !locked);
@@ -486,6 +530,12 @@ export const practiceScreen: Screen = (root, param) => {
     start();
   });
   $('finish').addEventListener('click', () => stop(true));
+  root.querySelectorAll<HTMLInputElement>('input[name="length"]').forEach((r) =>
+    r.addEventListener('change', () => {
+      settings = saveSettings({ lengthSec: +r.value });
+      renderStatic();
+    }),
+  );
   root.querySelectorAll<HTMLInputElement>('input[name="groove"]').forEach((r) =>
     r.addEventListener('change', () => {
       settings = saveSettings({ groove: r.value });

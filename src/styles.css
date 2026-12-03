@@ -184,8 +184,6 @@ body.nav-open .nav-drawer { transform: none; visibility: visible; }
 .icon-btn { width: 40px; height: 40px; border-radius: 10px; display: flex; align-items: center; justify-content: center; border: 0; background: transparent; cursor: pointer; color: var(--text-2); }
 .icon-btn:hover { background: var(--card); }
 .ex-title { margin: 0; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-family: var(--display); font-weight: 700; font-size: 20px; }
-.practice .score { display: flex; align-items: center; gap: 24px; font-family: var(--display); font-weight: 700; font-size: 20px; }
-.practice .score .combo { color: var(--green); }
 .lane-wrap { position: relative; width: 720px; max-width: 100%; border-radius: 16px; overflow: hidden; background: var(--lane); }
 /* The lane takes all the height the rest of the practice screen leaves. */
 .practice > .lane-wrap { flex: 1 1 0; min-height: 320px; }
@@ -332,6 +330,24 @@ kbd { font-family: var(--body); font-size: 12px; border: 1px solid var(--line-2)
 .link-btn { align-self: flex-start; padding: 0; border: 0; background: none; font-size: 13px; color: var(--blue); cursor: pointer; }
 .link-btn:disabled { color: var(--text-3); cursor: default; }
 .grooves { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.grooves.four { grid-template-columns: repeat(4, 1fr); }
+.grooves.four span { padding-inline: 4px; }
+
+/* The HUD in the lane's top-right corner, during a run. */
+.lane-hud { position: absolute; top: 10px; right: 10px; z-index: 1; display: flex; align-items: center; gap: 10px; padding: 6px 12px 6px 6px; border-radius: 14px; background: rgba(15, 18, 26, .72); border: 1px solid var(--line); backdrop-filter: blur(4px); pointer-events: none; }
+.hud-ring { position: relative; width: 44px; height: 44px; }
+.hud-ring svg { display: block; }
+.hud-ring circle { transition: stroke-dashoffset .25s linear; }
+.hud-ring span { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.hud-score { display: flex; flex-direction: column; min-width: 58px; padding-left: 6px; }
+.hud-score .k { font-size: 10px; letter-spacing: .06em; text-transform: uppercase; color: var(--text-3); }
+.hud-score .v { display: flex; align-items: baseline; gap: 6px; font-family: var(--display); font-weight: 700; font-size: 20px; font-variant-numeric: tabular-nums; }
+.hud-score .combo { font-size: 14px; color: var(--green); }
+@media (max-width: 760px) {
+  .lane-hud { top: 6px; right: 6px; gap: 6px; padding: 4px 10px 4px 4px; }
+  .hud-ring, .hud-ring svg { width: 36px; height: 36px; }
+  .hud-score .v { font-size: 17px; }
+}
 .groove { position: relative; cursor: pointer; }
 .groove input { position: absolute; opacity: 0; }
 .groove span { display: block; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line-2); font-size: 13px; color: var(--text-2); text-align: center; }
@@ -366,7 +382,6 @@ kbd { font-family: var(--body); font-size: 12px; border: 1px solid var(--line-2)
   .practice .head .l { flex: 1; min-width: 0; gap: 4px; }
   .practice .head .l .btn.small { display: none; }
   .ex-title { font-size: 16px; }
-  .practice .score { gap: 10px; font-size: 16px; }
   .details { left: 0; right: 0; width: auto; max-width: none; }
 }
 @media (prefers-reduced-motion: reduce) { .session, .panel-scrim { transition: none !important; } }

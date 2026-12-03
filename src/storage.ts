@@ -15,6 +15,8 @@ export interface Settings {
   groove: string;
   /** Added to every input time, to cancel out audio/MIDI latency (ms). */
   latencyMs: number;
+  /** How long a run lasts, in seconds; 0 = endless (until the player finishes it). */
+  lengthSec: number;
 }
 
 const DEFAULTS: Settings = {
@@ -24,6 +26,7 @@ const DEFAULTS: Settings = {
   deviceName: null,
   groove: 'boombap',
   latencyMs: 0,
+  lengthSec: 0,
 };
 
 function read<T>(key: string, fallback: T): T {
