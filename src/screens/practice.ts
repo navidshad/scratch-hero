@@ -1,11 +1,13 @@
 import { go, LISTEN_ICON, menuButton, session, STOP_ICON, type Screen } from '../app';
 import { audio } from '../audio/engine';
 import { GROOVES, grooveById } from '../audio/grooves';
+import { VOICES, voiceById } from '../audio/voices';
 import { Lane } from '../game/lane';
 import { Ghost } from '../game/ghost';
 import { Scorer } from '../game/scoring';
 import { Staff, type StaffBar, type StaffFrame } from '../game/staff';
-import { AutoInput } from '../input/auto';
+import { handStyle } from '../input/virtual/hand';
+import { AutoInput } from '../input/virtual/player';
 import { KeyboardInput } from '../input/keyboard';
 import { getMidiAccess, listInputs, MidiInput } from '../input/midi';
 import { Recorder } from '../input/recorder';
@@ -179,6 +181,12 @@ export const practiceScreen: Screen = (root, param) => {
           <h3>Music</h3>
           <div class="grooves" role="radiogroup" aria-label="Backing music">
             ${GROOVES.map((g) => `<label class="groove"><input type="radio" name="groove" value="${g.id}"><span>${g.name}</span></label>`).join('')}
+          </div>
+        </section>
+        <section>
+          <h3>Jog sound</h3>
+          <div class="grooves" role="radiogroup" aria-label="Sound on the record">
+            ${VOICES.map((v) => `<label class="groove"><input type="radio" name="voice" value="${v.id}"><span>${v.name}</span></label>`).join('')}
           </div>
         </section>
         <section>
@@ -368,13 +376,14 @@ export const practiceScreen: Screen = (root, param) => {
   async function start(listen = false) {
     showPanel(false); // the drawer would cover the lane
     await eng.resume();
+    eng.setVoice(settings.voice);
     audioOn = true;
     eng.resetVoice(); // new hands: don't hear the jump to where they are
     input?.recenter();
     recorder.clear();
     rebuild();
     // The same strokes the scorer judges (the array grows as loops are added).
-    auto = listen ? new AutoInput(strokes, () => clock.now()) : null;
+    auto = listen ? new AutoInput(strokes, () => clock.now(), handStyle(exercise.scratchId)) : null;
     if (auto) auto.onChange = onHands;
     lane.reset();
     ghost = new Ghost(strokes);
@@ -529,6 +538,9 @@ export const practiceScreen: Screen = (root, param) => {
       r.checked = r.value === settings.groove;
       r.disabled = locked;
     });
+    root.querySelectorAll<HTMLInputElement>('input[name="voice"]').forEach((r) => {
+      r.checked = r.value === voiceById(settings.voice).id;
+    });
     root.querySelectorAll<HTMLInputElement>('input[name="length"]').forEach((r) => {
       r.checked = +r.value === settings.lengthSec;
       r.disabled = locked;
@@ -568,6 +580,13 @@ export const practiceScreen: Screen = (root, param) => {
     r.addEventListener('change', () => {
       settings = saveSettings({ lengthSec: +r.value });
       renderStatic();
+    }),
+  );
+  // The sound can change any time, even mid-run: try them while you scratch.
+  root.querySelectorAll<HTMLInputElement>('input[name="voice"]').forEach((r) =>
+    r.addEventListener('change', () => {
+      settings = saveSettings({ voice: r.value });
+      eng.setVoice(settings.voice);
     }),
   );
   root.querySelectorAll<HTMLInputElement>('input[name="groove"]').forEach((r) =>

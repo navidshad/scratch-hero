@@ -1,19 +1,21 @@
 import { Clock } from '../music/clock';
 import type { Exercise } from '../music/catalog';
-import { AutoInput } from '../input/auto';
+import { handStyle } from '../input/virtual/hand';
+import { AutoInput } from '../input/virtual/player';
 import { travel } from '../input/types';
 import { buildLoop, loopSeconds, loopStrokes, type Stroke } from '../music/patterns';
 import { audio } from './engine';
 import type { Groove } from './grooves';
+import { loadSettings } from '../storage';
 
 /**
  * Listen to a rhythm: the computer plays the exercise itself, with the same
  * scratch voice and backing track the player gets, so they can hear how it
  * should sound before they try it.
  *
- * The playing is done by the virtual player (input/auto.ts): a jog and a
- * fader that move by themselves. The voice hears them exactly as it hears
- * the player's controller, and a screen can show them on its jog and fader.
+ * The playing is done by the virtual player (input/virtual/): a hand on a
+ * controller that sends real MIDI, heard through the same MidiInput and
+ * voice as the player's own controller.
  */
 
 /** Beats of count-in clicks before the rhythm starts. */
@@ -48,7 +50,7 @@ export class RhythmDemo {
     this.loopSec = loopSeconds(exercise.bars, bpm);
     const loop = buildLoop(exercise.bars, bpm);
     for (let n = 0; n < LOOPS; n++) this.strokes.push(...loopStrokes(loop, this.loopSec, n));
-    this.input = new AutoInput(this.strokes, () => this.clock.now());
+    this.input = new AutoInput(this.strokes, () => this.clock.now(), handStyle(exercise.scratchId));
   }
 
   /** Must run from a click (browsers only start audio on a user gesture). */
@@ -59,8 +61,10 @@ export class RhythmDemo {
     const eng = audio();
     await eng.resume();
     if (!this.playing) return; // stopped while the audio was waking up
+    eng.setVoice(loadSettings().voice);
     eng.resetVoice();
     this.clock.start((COUNT_IN_BEATS * 60) / this.bpm);
+    this.input.start();
     eng.startBeat(this.clock, this.bpm, COUNT_IN_BEATS, this.groove);
     const frame = () => {
       const now = this.clock.now();
@@ -79,6 +83,7 @@ export class RhythmDemo {
     this.playing = false;
     if (current === this) current = null;
     cancelAnimationFrame(this.raf);
+    this.input.dispose();
     this.clock.stop();
     const eng = audio();
     eng.stopBeat();

@@ -15,6 +15,8 @@ export interface Settings {
   groove: string;
   /** Added to every input time, to cancel out audio/MIDI latency (ms). */
   latencyMs: number;
+  /** The sound on the record, what the jog scratches (see audio/voices.ts). */
+  voice: string;
   /** How long a run lasts, in seconds; 0 = endless (until the player finishes it). */
   lengthSec: number;
 }
@@ -27,6 +29,7 @@ const DEFAULTS: Settings = {
   groove: 'boombap',
   latencyMs: 0,
   lengthSec: 0,
+  voice: 'ahh',
 };
 
 function read<T>(key: string, fallback: T): T {

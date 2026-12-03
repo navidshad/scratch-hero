@@ -1,6 +1,7 @@
 import type { Clock } from '../music/clock';
 import { STROKE_TURNS } from '../input/types';
 import type { Groove } from './grooves';
+import { CUE_SEC, voiceById } from './voices';
 import workletUrl from './voice-worklet.ts?worker&url';
 
 /**
@@ -17,13 +18,13 @@ const VOICE_LEVEL = 0.6;
 const TURN_SEC = 60 / (100 / 3);
 /** Seconds of sound one stroke (a full push) plays. */
 const STROKE_SEC = STROKE_TURNS * TURN_SEC;
-/** Near-silence before the "ahh" starts: where the record sits at position 0 (cued up). */
-const CUE_SEC = 0.15;
 /**
- * Scratch crossfaders are "cut-in": the sound is fully on after the first
- * few millimetres. This is that point, as part of the fader's travel.
+ * Scratch crossfaders are "cut-in": on a 45 mm fader, silence to full sound
+ * takes only about 1 mm at the end (Hansen, Fabiani & Bresin 2009). This is
+ * that point, as part of the fader's travel (a little wider than 1/45, so a
+ * controller's fader that never quite reaches its end still opens fully).
  */
-const CUT_IN = 0.08;
+const CUT_IN = 0.03;
 
 /** Fader position (0..1) to voice volume (0..1), with a cut-in curve. */
 export const faderGain = (fader: number) => Math.min(1, Math.max(0, fader) / CUT_IN);
@@ -32,7 +33,10 @@ export class AudioEngine {
   readonly ctx: AudioContext;
   private master: GainNode;
   private noise: AudioBuffer;
-  private voice: { pos: AudioParam; gain: AudioParam } | null = null;
+  private voice: { node: AudioWorkletNode; pos: AudioParam; gain: AudioParam } | null = null;
+  /** Which sound is on the record (see voices.ts), and the ones made so far. */
+  private voiceId = 'ahh';
+  private samples = new Map<string, Float32Array>();
   private voiceLoading: Promise<void> | null = null;
   private timer = 0;
   private nextStep = 0;
@@ -56,52 +60,31 @@ export class AudioEngine {
     await (this.voiceLoading ??= this.startVoice());
   }
 
-  /**
-   * Synth vocal "ahh" (a few formants on a wobbling pitch, plus some noise),
-   * cued up: a short silence, then the voice starts sharply, like a sample
-   * marked on a scratch record.
-   */
-  private makeSample(): Float32Array {
-    const sr = this.ctx.sampleRate;
-    const cue = Math.floor(sr * CUE_SEC);
-    const len = cue + Math.floor(sr * 1.4);
-    const d = new Float32Array(len);
-    let max = 0;
-    for (let i = cue; i < len; i++) {
-      const t = (i - cue) / sr;
-      const f0 = 110 + 18 * Math.sin(t * 7);
-      // The vowel opens a little over time ("ah" → "aah"), so a push and a pull sound different.
-      const f1 = 700 + 150 * Math.min(1, t / 0.6);
-      let v = 0;
-      for (let h = 1; h <= 36; h++) {
-        const fr = f0 * h;
-        const w =
-          Math.exp(-(((fr - f1) / 250) ** 2)) +
-          0.7 * Math.exp(-(((fr - 1300) / 300) ** 2)) +
-          0.3 * Math.exp(-(((fr - 2600) / 500) ** 2));
-        v += w * Math.sin(2 * Math.PI * fr * t);
-      }
-      v += (Math.random() - 0.5) * 0.6;
-      // sharp start, slow fade
-      const env = Math.min(1, t / 0.006) * (1 - 0.35 * Math.min(1, t / 1.4));
-      d[i] = v * env;
-      max = Math.max(max, Math.abs(d[i]));
-    }
-    for (let i = cue; i < len; i++) d[i] /= max;
-    return d;
-  }
-
   private async startVoice() {
     await this.ctx.audioWorklet.addModule(workletUrl);
     const node = new AudioWorkletNode(this.ctx, 'scratch-voice', { numberOfInputs: 0, outputChannelCount: [1] });
-    node.port.postMessage(this.makeSample());
+    node.port.postMessage(this.sampleOf(this.voiceId).slice());
     // A record standing still reads one value over and over (a DC offset): the high-pass removes it.
     const hp = this.ctx.createBiquadFilter();
     hp.type = 'highpass';
     hp.frequency.value = 180;
     node.connect(hp).connect(this.master);
-    this.voice = { pos: node.parameters.get('pos')!, gain: node.parameters.get('gain')! };
+    this.voice = { node, pos: node.parameters.get('pos')!, gain: node.parameters.get('gain')! };
     this.fresh = true;
+  }
+
+  private sampleOf(id: string): Float32Array {
+    let d = this.samples.get(id);
+    if (!d) this.samples.set(id, (d = voiceById(id).make(this.ctx.sampleRate)));
+    return d;
+  }
+
+  /** Put another sound on the record (an id from voices.ts). */
+  setVoice(id: string): void {
+    if (id === this.voiceId) return;
+    this.voiceId = id;
+    // The worklet reads its own copy, so the one kept here stays whole.
+    this.voice?.node.port.postMessage(this.sampleOf(id).slice());
   }
 
   /**
