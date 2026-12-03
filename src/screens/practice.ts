@@ -12,7 +12,7 @@ import { AutoInput } from '../input/virtual/player';
 import { KeyboardInput } from '../input/keyboard';
 import { getMidiAccess, listInputs, MidiInput } from '../input/midi';
 import { Recorder } from '../input/recorder';
-import { travel, type ControlState, type InputSource } from '../input/types';
+import { travel, type ControlState, type InputSource, type Sample } from '../input/types';
 import { EXERCISES, exerciseById, exercisesFor, scratchById, type Exercise } from '../music/catalog';
 import { Clock } from '../music/clock';
 import { movesInBar } from '../music/notation';
@@ -127,6 +127,7 @@ export const practiceScreen: Screen = (root, param) => {
           <span class="small" id="pause-info"></span>
           <div class="pause-actions">
             <button class="btn primary" id="resume">Resume</button>
+            <button class="btn" id="pause-listen">${LISTEN_ICON}<span>Listen</span></button>
             <button class="btn" id="restart">Restart</button>
             <button class="btn" id="finish">Finish &amp; see score</button>
           </div>
@@ -240,6 +241,18 @@ export const practiceScreen: Screen = (root, param) => {
    * hands are AutoInput, and it ends after LISTEN_LOOPS with no score.
    */
   let auto: AutoInput | null = null;
+  /**
+   * The player's own run, paused and kept aside while they Listen from the
+   * pause menu. When the listening ends it comes back, still paused, as it was.
+   */
+  let aside: {
+    strokes: Stroke[];
+    loopsBuilt: number;
+    scorer: Scorer;
+    ghost: Ghost;
+    samples: Sample[];
+    pausedAt: number;
+  } | null = null;
   /** Whose hands the run reads: the virtual player's while listening, else the player's. */
   const hands = () => auto ?? input;
 
@@ -430,6 +443,40 @@ export const practiceScreen: Screen = (root, param) => {
     await eng.resumeBeat(clock, settings.bpm, grooveById(settings.groove), at, COUNT_IN_BEATS);
   }
 
+  /** Listen from the pause menu: keep the paused run aside, let the virtual player play. */
+  async function listenFromPause() {
+    if (!paused || auto) return;
+    aside = { strokes, loopsBuilt, scorer: scorer!, ghost: ghost!, samples: [...recorder.samples], pausedAt };
+    running = false;
+    paused = false;
+    await start(true);
+  }
+
+  /** The listening is over: bring the player's run back, paused where it was. */
+  function backToPause() {
+    const a = aside!;
+    aside = null;
+    eng.stopBeat();
+    strokes = a.strokes;
+    loopsBuilt = a.loopsBuilt;
+    scorer = a.scorer;
+    ghost = a.ghost;
+    pausedAt = a.pausedAt;
+    // The scorer reads this very array: put the run's samples back into it.
+    recorder.clear();
+    for (const smp of a.samples) recorder.samples.push(smp);
+    lane.reset();
+    running = true;
+    paused = true;
+    holdUntil = -Infinity;
+    const sum = scorer.summary();
+    $('acc').textContent = sum.total ? `${Math.round(sum.accuracy)}%` : '–';
+    $('combo').textContent = '';
+    void eng.pauseBeat(); // frozen, as a pause is: Resume counts in and carries on
+    renderStatic();
+    $('resume').focus();
+  }
+
   /** Stop the music. With `score`, show the results of what was played. */
   function stop(score: boolean) {
     const now = paused ? pausedAt : clock.now();
@@ -440,6 +487,7 @@ export const practiceScreen: Screen = (root, param) => {
       auto = null;
       score = false;
       eng.resetVoice(); // the player's hands take the voice back
+      if (aside) return backToPause();
     }
     running = false;
     paused = false;
@@ -579,6 +627,7 @@ export const practiceScreen: Screen = (root, param) => {
   /** Hear and see the rhythm first: the virtual player plays a short run. */
   $('msg-listen').addEventListener('click', () => start(true));
   $('resume').addEventListener('click', resume);
+  $('pause-listen').addEventListener('click', listenFromPause);
   $('restart').addEventListener('click', () => {
     stop(false);
     start();
@@ -671,6 +720,7 @@ export const practiceScreen: Screen = (root, param) => {
 
   return () => {
     cancelAnimationFrame(raf);
+    aside = null; // leaving the page ends the paused run too
     if (running) stop(false);
     input?.dispose();
     window.removeEventListener('keydown', onKey);
