@@ -105,6 +105,7 @@ Deploy: push to `main`. The workflow in `.github/workflows/pages.yml` builds and
 | `src/audio/grooves.ts` | Backing track patterns |
 | `src/input/` | MIDI + keyboard sources, controller "learn", sample recorder |
 | `src/game/scoring.ts` | Finds your push/pull onsets, matches them to targets, judges timing and fader |
+| `src/nav.ts` | App menu: slide-out drawer (Home, All lessons, Practice, every exercise), opened by the ≡ button on every screen |
 | `src/game/ghost.ts` | Ghost cursor: where the player's hands are in the rhythm |
 | `src/game/lane.ts` | Canvas drawing of the falling lane: push / pull note columns, jog trail, hit effects |
 | `src/audio/engine.ts` | Metronome and scratch sound (Web Audio) |

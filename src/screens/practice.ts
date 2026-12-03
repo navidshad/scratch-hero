@@ -1,4 +1,4 @@
-import { go, session, type Screen } from '../app';
+import { go, menuButton, session, type Screen } from '../app';
 import { audio } from '../audio/engine';
 import { GROOVES, grooveById } from '../audio/grooves';
 import { Lane } from '../game/lane';
@@ -44,7 +44,7 @@ export const practiceScreen: Screen = (root, param) => {
     <main class="practice">
       <div class="head">
         <div class="l">
-          <a class="icon-btn" href="#/connect" aria-label="Back to setup"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M12 4l-6 6 6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+          ${menuButton()}
           <select class="scratch-select" id="exercise" aria-label="Exercise">${options}</select>
           <button class="icon-btn" id="details-btn" aria-label="Exercise details" aria-expanded="false" aria-controls="details"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="8" stroke="currentColor" stroke-width="1.8"/><path d="M10 9v5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="10" cy="6.2" r="1.2" fill="currentColor"/></svg></button>
           <a class="btn small" href="#/lessons">All lessons</a>

@@ -4,6 +4,7 @@ import { connectScreen } from './screens/connect';
 import { practiceScreen } from './screens/practice';
 import { resultsScreen } from './screens/results';
 import { lessonsScreen } from './screens/lessons';
+import { initNav } from './nav';
 
 const routes: Record<string, Screen> = {
   connect: connectScreen,
@@ -28,5 +29,6 @@ function route() {
   unmount = screen(root, param);
 }
 
+initNav();
 window.addEventListener('hashchange', route);
 route();
