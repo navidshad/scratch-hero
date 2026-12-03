@@ -22,6 +22,9 @@ const C = {
   white: '#e9ecf4',
 };
 
+/** Push blue and pull purple, the lane's column colours, at opacity `a`. */
+const dirColor = (push: boolean, a: number) => (push ? `rgba(56,189,248,${a})` : `rgba(167,139,250,${a})`);
+
 export interface StaffBar {
   pattern: string;
   /** Global index of the bar's first move (= its first stroke). */
@@ -38,7 +41,7 @@ export interface StaffFrame {
   play: { bar: number; frac: number } | null;
   /** Ghost cursor: where the player's hands are (see game/ghost.ts). null = hidden. */
   ghost?: { bar: number; frac: number; wrong: boolean } | null;
-  /** Judgement of a move (by global index), if it has one. */
+  /** Judgement of a move (by global index), once it has one. */
   judged?: (move: number) => Judgement | null | undefined;
 }
 
@@ -180,17 +183,18 @@ export class Staff {
     const activeStep = active === null ? -1 : active * n;
 
     const colorOf = (s: Sym): string => {
-      if (s.kind === 'rest') return activeStep >= s.step && activeStep < s.step + s.len ? C.blue : C.note;
+      const on = activeStep >= s.step && activeStep < s.step + s.len;
+      if (s.kind === 'rest') return on ? C.white : C.note;
       // The tied-on part of a note takes the colour of its first part.
+      let c = s.c;
       let m = s.move;
-      if (m === null || m === undefined) {
-        const i = syms.indexOf(s);
-        for (let k = i - 1; k >= 0 && (m === null || m === undefined); k--) m = syms[k].move;
-      }
+      for (let k = syms.indexOf(s) - 1; k >= 0 && !c; k--) ({ c, move: m } = syms[k]);
+      // Played: yellow = hit, red = missed. Not yet: its direction, as in the
+      // lane (push blue, pull purple).
       const j = m !== null && m !== undefined ? judged?.(m) : null;
-      if (j) return j === 'perfect' ? C.green : j === 'good' ? C.amber : C.red;
-      if (activeStep >= s.step && activeStep < s.step + s.len) return C.blue;
-      return s.c === 'f' || s.c === 'b' ? C.ghost : C.note;
+      if (j) return j === 'miss' ? C.red : C.amber;
+      const soft = c === 'f' || c === 'b';
+      return dirColor(c === 'F' || c === 'f', on ? 1 : soft ? 0.4 : 0.7);
     };
 
     // counts under the staff

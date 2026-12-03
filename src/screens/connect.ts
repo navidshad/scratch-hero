@@ -60,7 +60,6 @@ export const connectScreen: Screen = (root) => {
               <span class="t">Crossfader</span>
               <span class="hint">Slide the crossfader (the slider in the middle, at the bottom) all the way to the left, then all the way to the right.</span>
               <div class="meter"><div id="fader-meter" style="width:0%"></div></div>
-              <label class="toggle hidden" id="flip-wrap"><input type="checkbox" id="flip"> Flip: my sound is open at the other end</label>
             </div>
             <span class="pill idle" id="fader-pill">Waiting</span>
           </div>
@@ -71,6 +70,11 @@ export const connectScreen: Screen = (root) => {
               <span class="t">Jog wheel</span>
               <span class="hint">Pick a spot on the edge of the big round wheel and remember it. Turn the wheel <b>one full turn</b> to the right, until that spot is back where it started, then one full turn back. Top or side, both count.</span>
               <div class="meter blue"><div id="jog-meter" style="width:0%"></div></div>
+              <div class="hidden" id="deck-pick" role="radiogroup" aria-label="Which deck's jog">
+                <span class="hint">Which deck's jog did you turn? The crossfader opens toward it.</span>
+                <label class="toggle"><input type="radio" name="deck-side" value="left"> Left</label>
+                <label class="toggle"><input type="radio" name="deck-side" value="right"> Right</label>
+              </div>
             </div>
             <span class="pill idle" id="jog-pill">Waiting</span>
           </div>
@@ -157,7 +161,7 @@ export const connectScreen: Screen = (root) => {
       row.classList.add('pressed');
     };
     preview.onChange = (s) => {
-      if (map.fader) showFader(map.fader.flip ? 1 - s.fader : s.fader);
+      if (map.fader) showFader(s.faderPos ?? s.fader);
       if (map.jog) jogTurn.style.transform = `rotate(${s.jogTurns * 360}deg)`;
     };
   }
@@ -194,8 +198,12 @@ export const connectScreen: Screen = (root) => {
     const faderHow = PRESETS.find((p) => p.name === map.preset)?.fader ? 'Built in' : 'Detected';
     if (map.fader) setPill('fader-pill', 'ok', `${faderHow} · CC ${map.fader.cc}${map.fader.lsb !== null ? ' + ' + map.fader.lsb : ''}`);
     else setPill('fader-pill', has && step === 'fader' ? 'wait' : 'idle', has && step === 'fader' ? 'Move the fader…' : 'Waiting');
-    $('flip-wrap').classList.toggle('hidden', !map.fader);
-    $<HTMLInputElement>('flip').checked = !!map.fader?.flip;
+    // A learned jog is one deck: the player says which (a preset knows both).
+    const one = map.jog?.sources.length === 1 ? map.jog.sources[0] : null;
+    $('deck-pick').classList.toggle('hidden', !one);
+    root.querySelectorAll<HTMLInputElement>('input[name="deck-side"]').forEach((r) => {
+      r.checked = r.value === (one?.side ?? 'right');
+    });
 
     if (map.jog) setPill('jog-pill', 'ok', `${how} · ${map.jog.ticksPerTurn} steps/turn`);
     else setPill('jog-pill', step === 'jog' ? 'wait' : 'idle', step === 'jog' ? 'Turn one full turn…' : 'Waiting');
@@ -286,7 +294,7 @@ export const connectScreen: Screen = (root) => {
       const b = fader.best();
       if (b) $('fader-meter').style.width = `${b.value * 100}%`;
       if (b?.done) {
-        map.fader = { ch: b.ch, cc: b.cc, lsb: b.lsb, flip: false };
+        map.fader = { ch: b.ch, cc: b.cc, lsb: b.lsb };
         updatePreview();
         // A preset already has the jog: then the fader was the only thing to learn.
         if (map.jog) return finish();
@@ -364,11 +372,15 @@ export const connectScreen: Screen = (root) => {
   // Skip after one deck keeps that one.
   $('skip-play').addEventListener('click', finish);
   $('set-play').addEventListener('click', startPlay);
-  $<HTMLInputElement>('flip').addEventListener('change', (e) => {
-    if (!map.fader) return;
-    map.fader.flip = (e.target as HTMLInputElement).checked;
-    if (input) saveMap(input.name ?? '', map);
-  });
+  root.querySelectorAll<HTMLInputElement>('input[name="deck-side"]').forEach((r) =>
+    r.addEventListener('change', () => {
+      const one = map.jog?.sources.length === 1 ? map.jog.sources[0] : null;
+      if (!one) return;
+      one.side = r.value === 'left' ? 'left' : 'right';
+      if (input) saveMap(input.name ?? '', map);
+      updatePreview();
+    }),
+  );
   $<HTMLSelectElement>('dev-select').addEventListener('change', (e) => {
     const id = (e.target as HTMLSelectElement).value;
     selectInput(access?.inputs.get(id) ?? null);

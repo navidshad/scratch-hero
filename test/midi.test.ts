@@ -133,7 +133,7 @@ describe('presets', () => {
 describe('MidiInput', () => {
   const map: ControllerMap = {
     v: MAP_VERSION,
-    fader: { ch: 6, cc: 31, lsb: 63, flip: false },
+    fader: { ch: 6, cc: 31, lsb: 63 },
     jog: { sources: [{ ch: 0, cc: [34] }], encoding: 'offset64', ticksPerTurn: 200 },
     touch: [],
   };
@@ -160,6 +160,83 @@ describe('MidiInput', () => {
       last = f;
     }
     expect(last).toBeGreaterThan(0.99);
+  });
+});
+
+describe('crossfader follows the deck', () => {
+  const send = (target: EventTarget, data: number[]) =>
+    target.dispatchEvent(Object.assign(new Event('midimessage'), { data: new Uint8Array(data) }));
+  // DDJ-FLX4: decks on channels 0 (left) and 1 (right), jog CC 0x22, fader ch 6 CC 0x1f (+0x3f).
+  const setup = () => {
+    const dev = new EventTarget();
+    const m = new MidiInput(dev as unknown as MIDIInput, mapFromPreset(presetFor('DDJ-FLX4')!));
+    const fader = (x: number) => {
+      const v = Math.round(x * 127 * 128);
+      send(dev, [0xb6, 0x1f, v >> 7]);
+      send(dev, [0xb6, 0x3f, v & 127]);
+    };
+    const jog = (ch: number) => send(dev, [0xb0 | ch, 0x22, 65]);
+    return { m, fader, jog };
+  };
+
+  it('left deck: open with the fader to the left, closed to the right', () => {
+    const { m, fader, jog } = setup();
+    jog(0);
+    fader(0);
+    expect(m.state().deck).toBe('left');
+    expect(m.state().fader).toBeCloseTo(1);
+    fader(1);
+    expect(m.state().fader).toBeCloseTo(0);
+  });
+
+  it('right deck: the other way round', () => {
+    const { m, fader, jog } = setup();
+    jog(1);
+    fader(1);
+    expect(m.state().deck).toBe('right');
+    expect(m.state().fader).toBeCloseTo(1);
+    fader(0);
+    expect(m.state().fader).toBeCloseTo(0);
+  });
+
+  it('switching decks swaps which end is open, without moving the fader', () => {
+    const { m, fader, jog } = setup();
+    fader(0.1);
+    jog(0);
+    expect(m.state().fader).toBeCloseTo(0.9);
+    jog(1);
+    expect(m.state().fader).toBeCloseTo(0.1);
+    expect(m.state().faderPos).toBeCloseTo(0.1); // the picture still shows where it really is
+  });
+
+  it('stays closed until the fader first reports where it is', () => {
+    const { m, jog } = setup();
+    jog(0);
+    expect(m.state().fader).toBe(0);
+  });
+
+  it('a learned one-deck map is the right deck unless the player picked left', () => {
+    const dev = new EventTarget();
+    const map: ControllerMap = {
+      v: MAP_VERSION,
+      fader: { ch: 6, cc: 31, lsb: null },
+      jog: { sources: [{ ch: 0, cc: [34] }], encoding: 'offset64', ticksPerTurn: 200 },
+      touch: [],
+    };
+    const m = new MidiInput(dev as unknown as MIDIInput, map);
+    send(dev, [0xb6, 31, 127]);
+    send(dev, [0xb0, 34, 65]);
+    expect(m.state().fader).toBeCloseTo(1);
+    expect(m.state().deck).toBe('right');
+
+    const dev2 = new EventTarget();
+    const left = { ...map, jog: { ...map.jog!, sources: [{ ch: 0, cc: [34], side: 'left' as const }] } };
+    const m2 = new MidiInput(dev2 as unknown as MIDIInput, left);
+    send(dev2, [0xb6, 31, 127]); // fader all the way right
+    send(dev2, [0xb0, 34, 65]);
+    expect(m2.state().deck).toBe('left');
+    expect(m2.state().fader).toBeCloseTo(0);
+    expect(m2.state().faderPos).toBeCloseTo(1); // drawn where it really is
   });
 });
 

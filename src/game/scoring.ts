@@ -150,6 +150,20 @@ export class Scorer {
     this.started = true;
   }
 
+  /**
+   * The tempo changed (while paused): every song time is now `f` times what
+   * it was. The strokes and samples are scaled by the caller (they are shared).
+   */
+  retime(f: number): void {
+    this.extT *= f;
+    this.lastMoveT *= f;
+    if (this.leaveT !== null) this.leaveT *= f;
+    for (const m of this.moves) {
+      m.t0 *= f;
+      m.t1 *= f;
+    }
+  }
+
   /** Feed every new sample, in time order. */
   feed(s: Sample): void {
     if (!this.started) {

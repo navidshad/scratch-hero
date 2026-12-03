@@ -27,14 +27,27 @@ const GEM_W = 76;
 const GEM_H = 16;
 
 /**
- * The jog trail swings toward the push or pull column as you move, then
- * drifts back to the middle when the record stops. It follows the change in
- * position (a high-pass filter), so small and big moves both read clearly
- * and the trail never runs off the side.
+ * The jog trail works like a slider between the two columns: it moves with
+ * the record and stays where the record stops (it never drifts back to the
+ * middle on its own, which looked like a move you did not make). Past a
+ * column it waits there, and the first move back takes it straight off.
+ * Near a column it snaps onto it, so a push or pull clearly lands.
  */
-const TRAIL_TAU = 0.3; // s, how fast the trail drifts back to the middle
-const TRAIL_GAIN = 4; // per stroke; tanh(4 × 0.25) ≈ 0.76 of the swing for a quarter push
-const TRAIL_SWING = 150; // px, the most the trail can swing
+/** px per stroke of record travel: half a stroke crosses from one column to the other. */
+const TRAIL_PX_PER_STROKE = 2 * (PUSH_X - PULL_X);
+/** px: closer than this to a column, the trail is drawn on it. */
+const SNAP_PX = 30;
+
+/** Move the trail by a change in record position (strokes), kept between the columns. */
+export const trailStep = (x: number, dPos: number) =>
+  Math.min(PUSH_X, Math.max(PULL_X, x + dPos * TRAIL_PX_PER_STROKE));
+
+/** Where to draw a trail point: on a column when it is near one. */
+export function snapTrail(x: number): number {
+  if (PUSH_X - x < SNAP_PX) return PUSH_X;
+  if (x - PULL_X < SNAP_PX) return PULL_X;
+  return x;
+}
 
 const POP_SEC = 0.28;
 const PARTICLE_SEC = 0.8;
@@ -92,9 +105,8 @@ export class Lane {
   private get hitY() {
     return this.h - BELOW_HIT;
   }
-  /** Trail x for each sample (same index as the samples). */
+  /** Trail x for each sample (same index as the samples), before snapping. */
   private trailX: number[] = [];
-  private center = 0;
   /** Which way the record is moving now: 1 push, -1 pull, 0 still. */
   motion: 0 | 1 | -1 = 0;
   private hits = new Map<number, Hit>();
@@ -134,6 +146,13 @@ export class Lane {
     return { future: this.hitY / pps, past: BELOW_HIT / pps, pps };
   }
 
+  /** The tempo changed: every song time is now `f` times what it was. */
+  retime(f: number): void {
+    for (const h of this.hits.values()) h.at *= f;
+    for (const p of this.particles) p.at *= f;
+    if (this.popup) this.popup.at *= f;
+  }
+
   /** A stroke was judged at song time `at`: pop the note and throw confetti. */
   judged(index: number, stroke: Stroke, judgement: Judgement, at: number, label?: string): void {
     const x = colX(stroke.dir);
@@ -161,10 +180,7 @@ export class Lane {
   private syncTrail(ss: Sample[]) {
     if (ss.length < this.trailX.length) this.trailX = [];
     for (let i = this.trailX.length; i < ss.length; i++) {
-      const s = ss[i];
-      if (i === 0) this.center = s.pos;
-      else this.center += (s.pos - this.center) * (1 - Math.exp(-(s.t - ss[i - 1].t) / TRAIL_TAU));
-      this.trailX.push(CENTER_X + TRAIL_SWING * Math.tanh((s.pos - this.center) * TRAIL_GAIN));
+      this.trailX.push(i === 0 ? CENTER_X : trailStep(this.trailX[i - 1], ss[i].pos - ss[i - 1].pos));
     }
     // Direction of travel over the last ~60 ms.
     const last = ss[ss.length - 1];
@@ -313,8 +329,8 @@ export class Lane {
       g.globalAlpha = 0.25 + 0.6 * a.fader;
       g.lineWidth = inkWidth(a.fader);
       g.beginPath();
-      g.moveTo(tx[i - 1], yOf(a.t));
-      g.lineTo(tx[i], yOf(b.t));
+      g.moveTo(snapTrail(tx[i - 1]), yOf(a.t));
+      g.lineTo(snapTrail(tx[i]), yOf(b.t));
       g.stroke();
     }
     g.globalAlpha = 1;
@@ -333,7 +349,7 @@ export class Lane {
     g.fillRect(48, HIT_Y - 1, W - 48, 2);
 
     // jog dot (head of the trail)
-    const headX = tx.length ? tx[tx.length - 1] : CENTER_X;
+    const headX = tx.length ? snapTrail(tx[tx.length - 1]) : CENTER_X;
     const headCol = this.motion === 1 ? C.push : this.motion === -1 ? C.pull : C.white;
     g.shadowColor = headCol;
     g.shadowBlur = 18;
