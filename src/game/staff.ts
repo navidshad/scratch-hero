@@ -1,5 +1,6 @@
 import { cleanBar, stepsPerBeat } from '../music/patterns';
 import { countLabel, notateBar, type Sym } from '../music/notation';
+import type { Judgement } from './scoring';
 
 /**
  * One-line rhythm staff drawn on a canvas: notes, rests, beams, ties and
@@ -40,6 +41,8 @@ export interface StaffFrame {
   play: { bar: number; frac: number } | null;
   /** Ghost cursor: where the player's hands are (see game/ghost.ts). null = hidden. */
   ghost?: { bar: number; frac: number; wrong: boolean } | null;
+  /** Judgement of a move (by global index), once it has one. */
+  judged?: (move: number) => Judgement | null | undefined;
 }
 
 const STAFF_Y = 62;
@@ -98,7 +101,7 @@ export class Staff {
     f.bars.forEach((b, i) => {
       const x0 = left + i * barW;
       const active = f.play?.bar === i ? f.play.frac : null;
-      this.drawBar(b, x0, barW, active);
+      this.drawBar(b, x0, barW, active, f.judged);
       this.barLine(x0 + barW, !!b.repeatEnd);
       if (b.label) {
         g.font = '600 11px Inter, sans-serif';
@@ -170,7 +173,7 @@ export class Staff {
     }
   }
 
-  private drawBar(b: StaffBar, x0: number, w: number, active: number | null) {
+  private drawBar(b: StaffBar, x0: number, w: number, active: number | null, judged: StaffFrame['judged']) {
     const g = this.ctx;
     const bar = cleanBar(b.pattern);
     const n = bar.length;
@@ -184,9 +187,12 @@ export class Staff {
       if (s.kind === 'rest') return on ? C.white : C.note;
       // The tied-on part of a note takes the colour of its first part.
       let c = s.c;
-      for (let k = syms.indexOf(s) - 1; k >= 0 && !c; k--) c = syms[k].c;
-      // Colour = direction, as in the lane: push blue, pull purple. How well a
-      // move was played shows in the lane, so the staff stays calm to read.
+      let m = s.move;
+      for (let k = syms.indexOf(s) - 1; k >= 0 && !c; k--) ({ c, move: m } = syms[k]);
+      // Played: yellow = hit, red = missed. Not yet: its direction, as in the
+      // lane (push blue, pull purple).
+      const j = m !== null && m !== undefined ? judged?.(m) : null;
+      if (j) return j === 'miss' ? C.red : C.amber;
       const soft = c === 'f' || c === 'b';
       return dirColor(c === 'F' || c === 'f', on ? 1 : soft ? 0.4 : 0.7);
     };

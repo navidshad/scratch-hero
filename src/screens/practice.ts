@@ -578,7 +578,7 @@ export const practiceScreen: Screen = (root, param) => {
     });
 
     const sb = staffBars(now);
-    staff.draw(sb);
+    staff.draw({ ...sb, judged: (m) => (running ? scorer!.results[m]?.judgement : null) });
 
     // jog + fader mini views. The needle turns 1:1 with the real wheel.
     $('jog-needle').setAttribute('transform', `rotate(${(st.jogTurns * 360) % 360} 70 70)`);
