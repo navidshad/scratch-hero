@@ -14,6 +14,7 @@ import { Clock } from '../music/clock';
 import { movesInBar } from '../music/notation';
 import { BEATS_PER_BAR, buildLoop, loopSeconds, loopStrokes, type Stroke } from '../music/patterns';
 import { loadMap, loadSettings, saveSettings } from '../storage';
+import { withPresetPlay } from '../input/presets';
 
 const COUNT_IN_BEATS = BEATS_PER_BAR;
 const BPM_MIN = 50;
@@ -221,7 +222,8 @@ export const practiceScreen: Screen = (root, param) => {
     if (settings.inputMode === 'midi' && settings.deviceName) {
       const access = await getMidiAccess();
       const dev = access && listInputs(access).find((i) => i.name === settings.deviceName);
-      const map = dev && loadMap(settings.deviceName);
+      const saved = dev && loadMap(settings.deviceName);
+      const map = saved && withPresetPlay(saved);
       if (dev && map?.fader && map.jog) {
         input = new MidiInput(dev, map);
       } else {
@@ -231,6 +233,8 @@ export const practiceScreen: Screen = (root, param) => {
     }
     input ??= new KeyboardInput($('lane-wrap'));
     $('kbd-help').classList.toggle('hidden', input.kind !== 'keyboard');
+    // Either deck's Play button does what Enter does: start, pause, resume.
+    input.onPlay = () => toggle();
     input.onChange = (s, perfMs) => {
       if (!running) return;
       record(clock.fromPerf(perfMs), travel(s), s.fader);

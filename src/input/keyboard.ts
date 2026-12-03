@@ -12,6 +12,8 @@ const ARROW_SPEED = 5;
 export class KeyboardInput implements InputSource {
   readonly kind = 'keyboard' as const;
   onChange: ((s: ControlState, perfMs: number) => void) | null = null;
+  /** No play button on a keyboard: Enter does it (handled by the screen). */
+  onPlay: (() => void) | null = null;
 
   private s: ControlState = { recordPos: 0, fader: 0, touch: false, jogTurns: 0 };
   private dragging = false;

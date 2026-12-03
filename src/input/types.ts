@@ -30,6 +30,8 @@ export interface InputSource {
   state(): ControlState;
   /** Called on every change with performance.now() time of the event. */
   onChange: ((s: ControlState, perfMs: number) => void) | null;
+  /** A Play button on the controller was pressed (MIDI only; any deck). */
+  onPlay: (() => void) | null;
   /** Bring the record back to the start (before a run). */
   recenter(): void;
   dispose(): void;
@@ -60,6 +62,11 @@ export interface ControllerMap {
   jog: { sources: JogSource[]; encoding: JogEncoding; ticksPerTurn: number } | null;
   /** Touch sensor notes (one per deck for a preset). Empty = no sensor. */
   touch: { ch: number; note: number }[];
+  /**
+   * Play buttons (one per deck), each starts, pauses or resumes a run.
+   * Optional: maps saved before this existed have none (a preset fills it in).
+   */
+  play?: { ch: number; note: number }[];
   /** Set when the map came from a built-in preset: its name. */
   preset?: string;
 }

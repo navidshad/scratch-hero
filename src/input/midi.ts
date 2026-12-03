@@ -60,6 +60,7 @@ export function listInputs(a: MIDIAccess): MIDIInput[] {
 export class MidiInput implements InputSource {
   readonly kind = 'midi' as const;
   onChange: ((s: ControlState, perfMs: number) => void) | null = null;
+  onPlay: (() => void) | null = null;
   private s: ControlState = { recordPos: 0, fader: 0, touch: false, jogTurns: 0 };
   private msb = 0;
   private lsb = 0;
@@ -106,6 +107,8 @@ export class MidiInput implements InputSource {
       };
     } else if (m.type === 'note' && touch.some((t) => t.ch === m.ch && t.note === m.note)) {
       next = { ...this.s, touch: m.on };
+    } else if (m.type === 'note' && m.on && this.map.play?.some((p) => p.ch === m.ch && p.note === m.note)) {
+      this.onPlay?.();
     }
     if (next) {
       this.s = next;

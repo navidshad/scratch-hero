@@ -125,6 +125,11 @@ body.nav-open .nav-drawer { transform: none; visibility: visible; }
 .learn-row.current .howto { opacity: 1; }
 /* Once learned, the picture follows the real controller, so keep it bright. */
 .learn-row.done .howto { opacity: 1; }
+/* A learned Play button was pressed: flash its row (connect screen check). */
+.learn-row.pressed .hz-play-key { animation: play-press .35s ease-out; transform-origin: 40px 40px; }
+@keyframes play-press { 0% { transform: scale(.82); } 100% { transform: scale(1); } }
+.learn-row.pressed .pill.ok { animation: play-pill .5s ease-out; }
+@keyframes play-pill { 0% { filter: brightness(1.8); } 100% { filter: none; } }
 .check-note { margin: 0; font-size: 13px; line-height: 1.5; color: var(--text-2); }
 
 /* The pictures: rotate/slide around the SVG's own coordinates. */

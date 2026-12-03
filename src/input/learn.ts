@@ -167,6 +167,22 @@ export function encodingOf(values: number[]): JogEncoding | null {
   return null;
 }
 
+/**
+ * Play buttons: the first two different notes pressed (one per deck),
+ * leaving out the touch sensor's notes. Releases (note off) don't count.
+ */
+export class PlayLearner {
+  found: { ch: number; note: number }[] = [];
+  constructor(private skip: { ch: number; note: number }[] = []) {}
+  feed(m: MidiMsg): boolean {
+    if (m.type !== 'note' || !m.on || this.found.length >= 2) return false;
+    const same = (p: { ch: number; note: number }) => p.ch === m.ch && p.note === m.note;
+    if (this.skip.some(same) || this.found.some(same)) return false;
+    this.found.push({ ch: m.ch, note: m.note });
+    return true;
+  }
+}
+
 export class TouchLearner {
   found: { ch: number; note: number } | null = null;
   feed(m: MidiMsg): void {

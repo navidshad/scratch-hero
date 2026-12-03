@@ -1,15 +1,15 @@
 import { go, topbar, type Screen } from '../app';
-import { FaderLearner, JogLearner, TouchLearner } from '../input/learn';
+import { FaderLearner, JogLearner, PlayLearner, TouchLearner } from '../input/learn';
 import { getMidiAccess, listInputs, MidiInput, midiSupported, parseMidi } from '../input/midi';
 import { emptyMap, type ControllerMap } from '../input/types';
 import { deleteMap, loadMap, loadSettings, saveMap, saveSettings } from '../storage';
-import { HOWTO_FADER, HOWTO_JOG, HOWTO_TOUCH } from './howto';
-import { mapFromPreset, presetFor, PRESETS } from '../input/presets';
+import { HOWTO_FADER, HOWTO_JOG, HOWTO_PLAY, HOWTO_TOUCH } from './howto';
+import { mapFromPreset, presetFor, PRESETS, withPresetPlay } from '../input/presets';
 
 const CHECK = `<svg width="18" height="18" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M8 16.5l5 5 11-11" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const CONTROLLER = `<svg width="64" height="64" viewBox="0 0 64 64" fill="none" aria-hidden="true"><rect x="2" y="10" width="60" height="44" rx="8" fill="#1b2030" stroke="#2a3142" stroke-width="2"/><circle cx="19" cy="30" r="11" stroke="#38bdf8" stroke-width="2.5"/><circle cx="45" cy="30" r="11" stroke="#2a3142" stroke-width="2.5"/><rect x="24" y="46" width="16" height="4" rx="2" fill="#fbbf24"/></svg>`;
 
-type Step = 'fader' | 'jog' | 'touch' | 'done';
+type Step = 'fader' | 'jog' | 'touch' | 'play' | 'done';
 
 export const connectScreen: Screen = (root) => {
   const supported = midiSupported();
@@ -86,6 +86,19 @@ export const connectScreen: Screen = (root) => {
               <span class="pill idle" id="touch-pill">Waiting</span>
             </div>
           </div>
+
+          <div class="learn-row" id="row-play">
+            <div class="howto">${HOWTO_PLAY}</div>
+            <div class="what">
+              <span class="t">Play buttons <span style="color:var(--text-3);font-weight:400">(optional)</span></span>
+              <span class="hint">Press <b>Play</b> on the left deck, then on the right deck. Either one then starts, pauses and resumes a lesson.</span>
+            </div>
+            <div class="actions">
+              <button class="btn small hidden" id="set-play">Set up</button>
+              <button class="btn small hidden" id="skip-play">Skip</button>
+              <span class="pill idle" id="play-pill">Waiting</span>
+            </div>
+          </div>
           <p class="check-note hidden" id="check-note">Check it: move the fader and turn the jog. The pictures above should move exactly like your controller. If they don't, press Reset.</p>
         </div>
 
@@ -117,6 +130,7 @@ export const connectScreen: Screen = (root) => {
   /** Devices whose built-in preset the user turned down with Reset (this visit). */
   const manual = new Set<string>();
   let touch = new TouchLearner();
+  let play = new PlayLearner();
   /** Reads the controller with the map learned so far, to move the pictures live. */
   let preview: MidiInput | null = null;
 
@@ -135,6 +149,13 @@ export const connectScreen: Screen = (root) => {
     jogTurn.style.transform = '';
     if (!input || !(map.fader || map.jog)) return;
     preview = new MidiInput(input, map);
+    // Pressing a learned Play button flashes its row, to check it.
+    preview.onPlay = () => {
+      const row = $('row-play');
+      row.classList.remove('pressed');
+      void row.offsetWidth;
+      row.classList.add('pressed');
+    };
     preview.onChange = (s) => {
       if (map.fader) showFader(map.fader.flip ? 1 - s.fader : s.fader);
       if (map.jog) jogTurn.style.transform = `rotate(${s.jogTurns * 360}deg)`;
@@ -149,8 +170,8 @@ export const connectScreen: Screen = (root) => {
     setNum('s3-num', step === 'done' ? 'done' : has ? 'active' : 'todo', '3');
     $('learn').classList.toggle('locked', !has);
     $('relearn').classList.toggle('hidden', !has);
-    const found = { fader: !!map.fader, jog: !!map.jog, touch: map.touch.length > 0 };
-    (['fader', 'jog', 'touch'] as const).forEach((s) => {
+    const found = { fader: !!map.fader, jog: !!map.jog, touch: map.touch.length > 0, play: !!map.play?.length };
+    (['fader', 'jog', 'touch', 'play'] as const).forEach((s) => {
       $('row-' + s).classList.toggle('current', has && step === s);
       $('row-' + s).classList.toggle('done', found[s]);
     });
@@ -184,6 +205,15 @@ export const connectScreen: Screen = (root) => {
     else if (step === 'done') setPill('touch-pill', 'idle', map.preset ? 'None on this controller' : 'Skipped');
     else setPill('touch-pill', step === 'touch' ? 'wait' : 'idle', step === 'touch' ? 'Waiting for touch…' : 'Waiting');
     $('skip-touch').classList.toggle('hidden', step !== 'touch');
+
+    const playHow = PRESETS.find((p) => p.name === map.preset)?.play ? 'Built in' : 'Detected';
+    const notes = [...new Set((map.play ?? []).map((p) => p.note))].join(', ');
+    if (step === 'play') setPill('play-pill', 'wait', play.found.length ? 'Now the other deck…' : 'Press Play…');
+    else if (found.play) setPill('play-pill', 'ok', `${playHow} · Note ${notes}`);
+    else setPill('play-pill', 'idle', step === 'done' ? 'Not set' : 'Waiting');
+    $('skip-play').classList.toggle('hidden', step !== 'play');
+    // A map saved before Play buttons existed: offer to add them.
+    $('set-play').classList.toggle('hidden', !(has && step === 'done' && map.jog && !found.play));
 
     $<HTMLButtonElement>('start').disabled = !(map.fader && map.jog);
     $('check-note').classList.toggle('hidden', !(has && map.fader && map.jog));
@@ -224,7 +254,7 @@ export const connectScreen: Screen = (root) => {
     // A known controller (by its port name) is set up straight away.
     const preset = input && !manual.has(name) ? presetFor(input.name, input.manufacturer) : null;
     if (saved) {
-      map = saved;
+      map = withPresetPlay(saved);
       step = 'done';
     } else if (preset) {
       resetLearn();
@@ -243,6 +273,7 @@ export const connectScreen: Screen = (root) => {
     fader = new FaderLearner();
     jog = new JogLearner();
     touch = new TouchLearner();
+    play = new PlayLearner();
     $('fader-meter').style.width = '0%';
     $('jog-meter').style.width = '0%';
   }
@@ -277,9 +308,27 @@ export const connectScreen: Screen = (root) => {
       touch.feed(m);
       if (touch.found) {
         map.touch = [touch.found];
-        finish();
+        afterTouch();
       }
+    } else if (step === 'play') {
+      if (!play.feed(m)) return;
+      // One press per deck; two found = both decks done.
+      map.play = [...play.found];
+      if (play.found.length >= 2) finish();
+      else render();
     }
+  }
+
+  /** Touch done or skipped: the Play buttons are next, unless a preset already has them. */
+  function afterTouch() {
+    if (map.play?.length) return finish();
+    startPlay();
+  }
+
+  function startPlay() {
+    play = new PlayLearner(map.touch);
+    step = 'play';
+    render();
   }
 
   function finish() {
@@ -311,7 +360,10 @@ export const connectScreen: Screen = (root) => {
     updatePreview();
     render();
   });
-  $('skip-touch').addEventListener('click', finish);
+  $('skip-touch').addEventListener('click', afterTouch);
+  // Skip after one deck keeps that one.
+  $('skip-play').addEventListener('click', finish);
+  $('set-play').addEventListener('click', startPlay);
   $<HTMLInputElement>('flip').addEventListener('change', (e) => {
     if (!map.fader) return;
     map.fader.flip = (e.target as HTMLInputElement).checked;

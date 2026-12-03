@@ -28,7 +28,7 @@ Example, **Chirp**: a solid push note (fader open), then a dashed pull note (fad
 
 ### Screens
 
-1. **Connect**: find the controller, then "learn" the controls (move the fader, spin the jog, touch the platter). Keyboard mode for people without a controller.
+1. **Connect**: find the controller, then "learn" the controls (move the fader, spin the jog, touch the platter, press Play on each deck). Keyboard mode for people without a controller.
 2. **Practice**: the lane in the middle, a small jog and fader view under it, play / progress / BPM at the bottom. Keep it clean: no extra panels.
 3. **Results**: accuracy, timing (early / late), and one or two tips.
 
@@ -36,7 +36,7 @@ Style: dark background `#0b0d12`, lane `#0f121a`, record line blue `#38bdf8`, fa
 
 ## Lessons, scratches and rhythms
 
-The **Lessons** screen lists every scratch type with its rhythm exercises (`src/music/catalog.ts`). Each exercise is a short loop of 1–2 bars that repeats with music **until you stop it**. Pause (the play button, `Enter` or `Esc`) freezes the music and opens a menu: **Resume** (from the same spot, after a count-in), **Restart**, or **Finish & see score**.
+The **Lessons** screen lists every scratch type with its rhythm exercises (`src/music/catalog.ts`). Each exercise is a short loop of 1–2 bars that repeats with music **until you stop it**. Pause (the play button, `Enter`, `Esc`, or **Play on either deck** of the controller) freezes the music and opens a menu: **Resume** (from the same spot, after a count-in), **Restart**, or **Finish & see score**.
 
 On the practice screen the rhythm is shown twice, in sync:
 
