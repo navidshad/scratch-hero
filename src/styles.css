@@ -202,8 +202,9 @@ body.nav-open .nav-drawer { transform: none; visibility: visible; }
 .ctl { display: flex; align-items: center; gap: 14px; }
 .ctl .k { font-size: 12px; color: var(--text-3); }
 .ctl .v { font-weight: 600; font-size: 15px; }
-.fader-view .track { position: absolute; left: 0; right: 0; top: 17px; height: 10px; border-radius: 5px; background: linear-gradient(90deg, rgba(56, 189, 248, .12), var(--blue)); }
-.fader-view .cap { position: absolute; top: 0; width: 26px; height: 44px; border-radius: 8px; background: var(--text); transform: translateX(-13px); }
+.fader-view .track { position: absolute; left: 0; right: 0; top: calc(var(--cap-h) / 2 - 5px); height: 10px; border-radius: 5px; background: linear-gradient(90deg, rgba(56, 189, 248, .12), var(--blue)); }
+/* The cap slides end to end: practice.ts sets --f (0–1) on it. */
+.fader-view .cap { position: absolute; top: 0; width: var(--cap-w); height: var(--cap-h); left: calc(var(--f, 0) * (100% - var(--cap-w))); border-radius: 8px; background: var(--text); }
 .play-btn { width: 44px; height: 44px; border-radius: 22px; border: 0; background: var(--blue); display: flex; align-items: center; justify-content: center; cursor: pointer; flex: none; }
 .progress { flex: 1; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
 .progress > div { height: 6px; border-radius: 3px; background: var(--blue); width: 0; }
@@ -214,7 +215,6 @@ body.nav-open .nav-drawer { transform: none; visibility: visible; }
 .bpm button:disabled { opacity: .3; cursor: default; }
 .toggle { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-2); cursor: pointer; }
 .toggle input { accent-color: var(--blue); }
-.kbd-help { font-size: 13px; color: var(--text-3); text-align: center; }
 kbd { font-family: var(--body); font-size: 12px; border: 1px solid var(--line-2); border-bottom-width: 2px; border-radius: 5px; padding: 1px 6px; color: var(--text-2); }
 
 /* ── results ── */
@@ -251,7 +251,10 @@ kbd { font-family: var(--body); font-size: 12px; border: 1px solid var(--line-2)
 /* ── practice: exercise info + staff ── */
 .practice .head .l .btn.small { white-space: nowrap; }
 .practice .head { position: relative; }
-.details { position: absolute; top: 52px; left: 40px; z-index: 5; width: 360px; max-width: calc(100vw - 32px); padding: 14px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 32px rgba(0,0,0,.45); font-size: 14px; line-height: 1.5; color: var(--text-2); }
+.details { position: absolute; top: 52px; left: 40px; z-index: 5; width: 400px; max-width: calc(100vw - 32px); padding: 14px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 32px rgba(0,0,0,.45); font-size: 14px; line-height: 1.5; color: var(--text-2); }
+.details { max-height: calc(100dvh - 80px); overflow-y: auto; box-sizing: border-box; }
+.details section + section { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.details h4 { margin: 0 0 8px; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--text-3); }
 .details p { margin: 0 0 10px; color: var(--text); }
 .details dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; margin: 0; }
 .details dt { font-weight: 600; color: var(--text); }
@@ -277,9 +280,7 @@ kbd { font-family: var(--body); font-size: 12px; border: 1px solid var(--line-2)
 .deck-bar .step-col { min-width: 62px; }
 .jog-ctl svg { flex: none; }
 .fader-ctl { flex: 1; min-width: 0; }
-.fader-view { position: relative; flex: 1; min-width: 72px; height: 36px; }
-.fader-view .track { top: 13px; }
-.fader-view .cap { height: 36px; width: 24px; transform: translateX(-12px); }
+.fader-view { --cap-w: 24px; --cap-h: 36px; position: relative; flex: 1; min-width: 72px; height: var(--cap-h); }
 .session-chip {
   display: inline-flex; align-items: center; gap: 8px; flex: none; padding: 8px 12px;
   border-radius: 10px; border: 1px solid var(--line-2); background: transparent;
@@ -290,10 +291,18 @@ kbd { font-family: var(--body); font-size: 12px; border: 1px solid var(--line-2)
 
 /* Narrow: same single row, without the words. The lane already shows push / pull. */
 @media (max-width: 760px) {
-  .deck-bar { gap: 10px; padding: 8px 10px; margin-top: 8px; }
+  .deck-bar { gap: 10px; padding: 6px 10px 6px 6px; margin-top: 8px; border-radius: 14px; }
   .deck-bar .step-col, .deck-bar .sep, .chip-groove { display: none; }
-  .time-col { min-width: 44px; }
-  .session-chip { padding: 8px 10px; gap: 6px; }
+  .deck-bar .play-btn { width: 38px; height: 38px; }
+  .deck-bar .play-btn svg { width: 15px; height: 15px; }
+  .time-col { min-width: 36px; }
+  .time-col .clock { font-size: 14px; }
+  .jog-ctl svg { width: 30px; height: 30px; }
+  .fader-view { --cap-w: 14px; --cap-h: 24px; min-width: 56px; }
+  .fader-view .track { height: 6px; top: calc(var(--cap-h) / 2 - 3px); }
+  .fader-view .cap { border-radius: 5px; }
+  .session-chip { padding: 6px 8px; gap: 5px; font-size: 12px; border-radius: 9px; }
+  .session-chip svg { width: 15px; height: 15px; }
 }
 
 /* ── practice: session card (tempo, music, timing) ──
@@ -356,6 +365,7 @@ kbd { font-family: var(--body); font-size: 12px; border: 1px solid var(--line-2)
   .practice .head .l .btn.small { display: none; }
   .scratch-select { flex: 1 1 auto; min-width: 0; width: 100%; font-size: 16px; text-overflow: ellipsis; }
   .practice .score { gap: 10px; font-size: 16px; }
+  .details { left: 0; right: 0; width: auto; max-width: none; }
 }
 @media (prefers-reduced-motion: reduce) { .session, .panel-scrim { transition: none !important; } }
 

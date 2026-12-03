@@ -61,6 +61,10 @@ export class MidiInput implements InputSource {
   readonly kind = 'midi' as const;
   onChange: ((s: ControlState, perfMs: number) => void) | null = null;
   onPlay: (() => void) | null = null;
+  /** The map knows a Play button (so the help can mention it). */
+  get hasPlay(): boolean {
+    return !!this.map.play?.length;
+  }
   private s: ControlState = { recordPos: 0, fader: 0, touch: false, jogTurns: 0 };
   private msb = 0;
   private lsb = 0;

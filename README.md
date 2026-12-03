@@ -90,7 +90,7 @@ npm test         # unit tests (patterns, MIDI decoding, scoring)
 npm run build    # static site in dist/
 ```
 
-Keyboard mode: drag in the lane or hold `←` `→` to move the record, hold `Space` to open the fader, `Enter` to play / pause / resume, `Esc` to pause or resume. Finish a run from the pause menu to see the score.
+The ⓘ button next to the exercise name shows the exercise's notes and the controls for your input. Keyboard mode: drag in the lane or hold `←` `→` to move the record, hold `Space` to open the fader, `Enter` to play / pause / resume, `Esc` to pause or resume. Finish a run from the pause menu to see the score.
 
 Deploy: push to `main`. The workflow in `.github/workflows/pages.yml` builds and publishes to GitHub Pages (set **Settings → Pages → Source** to *GitHub Actions* once).
 

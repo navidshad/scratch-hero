@@ -29,6 +29,28 @@ const SLIDERS_ICON = `<svg width="20" height="20" viewBox="0 0 20 20" fill="none
 const CLOSE_ICON = `<svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M5 5l10 10M15 5 5 15" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>`;
 const LATENCY_MAX = 200;
 
+/**
+ * How to play, the same on every exercise: the second half of the ⓘ panel.
+ * Rows are [what, how]; which list depends on the input in use.
+ */
+function controlsHelp(input: InputSource | null): string {
+  const rows: [string, string][] =
+    input?.kind === 'midi'
+      ? [
+          ['Move the record', 'Turn the jog wheel'],
+          ['Open the fader', 'Slide the crossfader'],
+          ['Play / pause', `${(input as MidiInput).hasPlay ? 'Play on either deck, ' : ''}<kbd>Enter</kbd> or ▶`],
+          ['Pause menu', '<kbd>Esc</kbd>'],
+        ]
+      : [
+          ['Move the record', 'Drag in the lane, or hold <kbd>←</kbd> <kbd>→</kbd>'],
+          ['Open the fader', 'Hold <kbd>Space</kbd>'],
+          ['Play / pause', '<kbd>Enter</kbd> or ▶'],
+          ['Pause menu', '<kbd>Esc</kbd>'],
+        ];
+  return `<dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
+}
+
 const fmtTime = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 export const practiceScreen: Screen = (root, param) => {
@@ -51,14 +73,14 @@ export const practiceScreen: Screen = (root, param) => {
         <div class="l">
           ${menuButton()}
           <select class="scratch-select" id="exercise" aria-label="Exercise">${options}</select>
-          <button class="icon-btn" id="details-btn" aria-label="Exercise details" aria-expanded="false" aria-controls="details"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="8" stroke="currentColor" stroke-width="1.8"/><path d="M10 9v5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="10" cy="6.2" r="1.2" fill="currentColor"/></svg></button>
+          <button class="icon-btn" id="details-btn" aria-label="Exercise details and controls" aria-expanded="false" aria-controls="details"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="8" stroke="currentColor" stroke-width="1.8"/><path d="M10 9v5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="10" cy="6.2" r="1.2" fill="currentColor"/></svg></button>
           <a class="btn small" href="#/lessons">All lessons</a>
         </div>
         <div class="r">
           <div class="score"><span id="acc">–</span><span class="combo" id="combo"></span></div>
           <button class="icon-btn panel-btn" id="panel-btn" aria-label="Session settings" aria-expanded="false" aria-controls="session">${SLIDERS_ICON}</button>
         </div>
-        <div class="details hidden" id="details" role="dialog" aria-label="Exercise details"></div>
+        <div class="details hidden" id="details" role="dialog" aria-label="Exercise details and controls"></div>
       </div>
 
       <div class="staff-wrap">
@@ -103,7 +125,6 @@ export const practiceScreen: Screen = (root, param) => {
         </div>
         <button class="session-chip" id="session-chip" aria-controls="session" aria-label="Session settings">${SLIDERS_ICON}<span><b id="chip-bpm"></b> BPM<span class="chip-groove" id="chip-groove"></span></span></button>
       </div>
-      <p class="kbd-help hidden" id="kbd-help">Drag in the lane or hold <kbd>←</kbd> <kbd>→</kbd> to move the record · hold <kbd>Space</kbd> to open the fader · <kbd>Enter</kbd> play / pause</p>
 
       <div class="panel-scrim" id="panel-scrim"></div>
       <div class="session-layer">
@@ -223,12 +244,19 @@ export const practiceScreen: Screen = (root, param) => {
     const t = scratchById(exercise.scratchId);
     $<HTMLSelectElement>('exercise').value = exercise.id;
     $('details').innerHTML = `
-      <p>${exercise.focus}</p>
-      <dl>
-        <dt>${t.name}</dt><dd>${t.how}</dd>
-        <dt>Fader</dt><dd class="fader-note">${t.fader}</dd>
-        <dt>Tempo</dt><dd>Start around ${exercise.bpm} BPM.</dd>
-      </dl>`;
+      <section>
+        <h4>This exercise</h4>
+        <p>${exercise.focus}</p>
+        <dl>
+          <dt>${t.name}</dt><dd>${t.how}</dd>
+          <dt>Fader</dt><dd class="fader-note">${t.fader}</dd>
+          <dt>Tempo</dt><dd>Start around ${exercise.bpm} BPM.</dd>
+        </dl>
+      </section>
+      <section>
+        <h4>Controls</h4>
+        ${controlsHelp(input)}
+      </section>`;
     renderSession();
     $<HTMLSelectElement>('exercise').disabled = running;
     const playing = running && !paused;
@@ -260,7 +288,7 @@ export const practiceScreen: Screen = (root, param) => {
       }
     }
     input ??= new KeyboardInput($('lane-wrap'));
-    $('kbd-help').classList.toggle('hidden', input.kind !== 'keyboard');
+    renderStatic(); // the ⓘ panel's controls list follows the input
     // Either deck's Play button does what Enter does: start, pause, resume.
     input.onPlay = () => toggle();
     input.onChange = (s, perfMs) => {
@@ -391,8 +419,8 @@ export const practiceScreen: Screen = (root, param) => {
     // jog + fader mini views. The needle turns 1:1 with the real wheel.
     $('jog-needle').setAttribute('transform', `rotate(${(st.jogTurns * 360) % 360} 70 70)`);
     $('jog-v').textContent = lane.motion === 1 ? '→ push' : lane.motion === -1 ? '← pull' : 'still';
-    // The cap's centre runs from 12px to (width - 12px): the track's ends.
-    $('fader-cap').style.left = `calc(${st.fader * 100}% + ${12 - 24 * st.fader}px)`;
+    // CSS places the cap from this (0 = left end, 1 = right end), at any cap size.
+    $('fader-cap').style.setProperty('--f', String(st.fader));
     $('fader-v').textContent = st.fader < 0.02 ? 'closed' : `${Math.round(st.fader * 100)}% open`;
   }
 
