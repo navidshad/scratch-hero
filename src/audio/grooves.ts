@@ -52,10 +52,19 @@ export const loopFileSec = (l: LoopFile) => (l.bars * 4 * 60) / l.bpm;
  * Playback speed for a loop recorded at `loopBpm` when the practice runs at
  * `bpm`. 1 = as recorded. Speed changes pitch too (a simple speed-up, like a
  * turntable's pitch fader), so the further from 1, the stranger it sounds.
+ *
+ * So the loop may also run in half-time or double-time: a 100 BPM loop at its
+ * own speed fits 50 BPM practice too (one of its bars = two beats there). Of
+ * ×½, ×1 and ×2 the one whose speed is nearest 1 wins, measured in log terms
+ * (how far the pitch moves, by ear): ×½ and ×2 are equally far, an octave.
  */
 export function loopRate(bpm: number, loopBpm: number): number {
-  // TODO(human)
-  return bpm / loopBpm;
+  let best = bpm / loopBpm;
+  for (const k of [0.5, 2]) {
+    const r = (bpm * k) / loopBpm;
+    if (Math.abs(Math.log(r)) < Math.abs(Math.log(best))) best = r;
+  }
+  return best;
 }
 
 const recorded = (id: string, name: string, url: string, bpm: number, bars: number): Groove => ({
