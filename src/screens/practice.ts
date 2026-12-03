@@ -584,7 +584,8 @@ export const practiceScreen: Screen = (root, param) => {
     $('jog-needle').setAttribute('transform', `rotate(${(st.jogTurns * 360) % 360} 70 70)`);
     $('jog-v').textContent = lane.motion === 1 ? '→ push' : lane.motion === -1 ? '← pull' : 'still';
     // CSS places the cap from this (0 = left end, 1 = right end), at any cap size.
-    $('fader-cap').style.setProperty('--f', String(st.fader));
+    // The cap where the slider really is (the label says how open it is for the deck).
+    $('fader-cap').style.setProperty('--f', String(st.faderPos ?? st.fader));
     const deck = st.deck ? ` · ${st.deck} deck` : '';
     $('fader-v').textContent = (st.fader < 0.02 ? 'closed' : `${Math.round(st.fader * 100)}% open`) + deck;
   }

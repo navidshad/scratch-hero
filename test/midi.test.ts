@@ -133,7 +133,7 @@ describe('presets', () => {
 describe('MidiInput', () => {
   const map: ControllerMap = {
     v: MAP_VERSION,
-    fader: { ch: 6, cc: 31, lsb: 63, flip: false },
+    fader: { ch: 6, cc: 31, lsb: 63 },
     jog: { sources: [{ ch: 0, cc: [34] }], encoding: 'offset64', ticksPerTurn: 200 },
     touch: [],
   };
@@ -215,11 +215,11 @@ describe('crossfader follows the deck', () => {
     expect(m.state().fader).toBe(0);
   });
 
-  it('a one-deck learned map keeps its fader as it was (open to the right)', () => {
+  it('a learned one-deck map is the right deck unless the player picked left', () => {
     const dev = new EventTarget();
     const map: ControllerMap = {
       v: MAP_VERSION,
-      fader: { ch: 6, cc: 31, lsb: null, flip: false },
+      fader: { ch: 6, cc: 31, lsb: null },
       jog: { sources: [{ ch: 0, cc: [34] }], encoding: 'offset64', ticksPerTurn: 200 },
       touch: [],
     };
@@ -227,7 +227,16 @@ describe('crossfader follows the deck', () => {
     send(dev, [0xb6, 31, 127]);
     send(dev, [0xb0, 34, 65]);
     expect(m.state().fader).toBeCloseTo(1);
-    expect(m.state().deck).toBeUndefined();
+    expect(m.state().deck).toBe('right');
+
+    const dev2 = new EventTarget();
+    const left = { ...map, jog: { ...map.jog!, sources: [{ ch: 0, cc: [34], side: 'left' as const }] } };
+    const m2 = new MidiInput(dev2 as unknown as MIDIInput, left);
+    send(dev2, [0xb6, 31, 127]); // fader all the way right
+    send(dev2, [0xb0, 34, 65]);
+    expect(m2.state().deck).toBe('left');
+    expect(m2.state().fader).toBeCloseTo(0);
+    expect(m2.state().faderPos).toBeCloseTo(1); // drawn where it really is
   });
 });
 

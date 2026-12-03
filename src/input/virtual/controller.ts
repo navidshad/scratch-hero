@@ -12,7 +12,7 @@ import type { Hand } from './hand';
 /** The virtual controller's layout, as a learned map. */
 export const VIRTUAL_MAP: ControllerMap = {
   v: MAP_VERSION,
-  fader: { ch: 0, cc: 0x08, lsb: 0x28, flip: false },
+  fader: { ch: 0, cc: 0x08, lsb: 0x28 },
   // A high-resolution wheel, like the Pioneer and Numark jogs in input/presets.ts.
   jog: { sources: [{ ch: 0, cc: [0x10] }], encoding: 'twos', ticksPerTurn: 2048 },
   touch: [{ ch: 0, note: 0x10 }],

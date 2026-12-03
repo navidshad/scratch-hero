@@ -49,17 +49,21 @@ export interface InputSource {
 export type DeckSide = 'left' | 'right';
 
 /**
- * Which side each jog source is on. Presets list both decks, left first;
- * a learned map has one jog and no known side (null: its fader works as
- * before, open toward the right unless flipped).
+ * Which side each jog source is on. Presets list both decks, left first; a
+ * learned map has one jog, on the side the player said (right if not said).
  */
-export function deckSides(map: ControllerMap): (DeckSide | null)[] {
-  const n = map.jog?.sources.length ?? 0;
-  return Array.from({ length: n }, (_, i) => (n < 2 ? null : i === 0 ? 'left' : 'right'));
+export function deckSides(map: ControllerMap): DeckSide[] {
+  const src = map.jog?.sources ?? [];
+  if (src.length === 1) return [src[0].side ?? 'right'];
+  return src.map((_, i) => (i === 0 ? 'left' : 'right'));
 }
 
-/** How open the fader is at physical position `pos` (0 = left) for `deck` (null = open to the right). */
-export const faderOpen = (pos: number, deck: DeckSide | null) => (deck === 'left' ? 1 - pos : pos);
+/**
+ * How open the fader is at physical position `pos` (0 = far left) for `deck`.
+ * The crossfader always runs left to right: all the way right = the right
+ * deck fully open, all the way left = the left deck fully open.
+ */
+export const faderOpen = (pos: number, deck: DeckSide) => (deck === 'left' ? 1 - pos : pos);
 
 export const POS_MIN = -0.1;
 export const POS_MAX = 1.1;
@@ -76,7 +80,7 @@ export interface ControllerMap {
    * `cc` is the coarse value (MSB). Most controllers also send a fine value
    * (LSB) on cc + 32 for 14-bit precision; `lsb` is that CC, or null.
    */
-  fader: { ch: number; cc: number; lsb: number | null; flip: boolean } | null;
+  fader: { ch: number; cc: number; lsb: number | null } | null;
   /**
    * Where the jog's turning arrives. Each source is one deck (MIDI channel)
    * with every CC that reports that wheel (top, side, ...). A controller
@@ -98,6 +102,8 @@ export interface ControllerMap {
 export interface JogSource {
   ch: number;
   cc: number[];
+  /** Which deck this is, for a learned (one-deck) map: the player picks it. */
+  side?: DeckSide;
 }
 
 export const emptyMap = (): ControllerMap => ({ v: MAP_VERSION, fader: null, jog: null, touch: [] });

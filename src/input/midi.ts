@@ -80,10 +80,10 @@ export class MidiInput implements InputSource {
   private s: ControlState = { recordPos: 0, fader: 0, touch: false, jogTurns: 0 };
   private msb = 0;
   private lsb = 0;
-  /** The crossfader's physical position (flip applied), 0 = left; null until it first reports. */
+  /** The crossfader's physical position, 0 = far left; null until it first reports. */
   private pos: number | null = null;
   /** Side of each jog source (see deckSides), and the deck being played. */
-  private sides: (DeckSide | null)[];
+  private sides: DeckSide[];
   private deck: DeckSide | null;
 
   constructor(
@@ -130,8 +130,8 @@ export class MidiInput implements InputSource {
         this.lsb = 0;
       } else this.lsb = m.value;
       const v = fader.lsb === null ? this.msb / 127 : faderValue(this.msb, this.lsb);
-      this.pos = fader.flip ? 1 - v : v;
-      next = { ...this.s, faderPos: v, fader: faderOpen(this.pos, this.deck) };
+      this.pos = v;
+      next = { ...this.s, faderPos: v, fader: this.deck ? faderOpen(v, this.deck) : v };
     } else if (m.type === 'cc' && jog && jog.sources.some((j) => j.ch === m.ch && j.cc.includes(m.cc))) {
       const turns = relDelta(m.value, jog.encoding) / jog.ticksPerTurn;
       this.s = this.useDeck(m.ch) ?? this.s;

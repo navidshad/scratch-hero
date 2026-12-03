@@ -127,7 +127,7 @@ export function presetFor(name: string | null | undefined, manufacturer?: string
 export function mapFromPreset(p: Preset): ControllerMap {
   return {
     v: MAP_VERSION,
-    fader: p.fader && { ...p.fader, flip: false },
+    fader: p.fader && { ...p.fader },
     jog: { sources: p.jog.decks, encoding: p.jog.encoding, ticksPerTurn: p.jog.ticksPerTurn },
     touch: p.touch,
     play: p.play,
