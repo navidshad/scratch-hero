@@ -4,7 +4,8 @@ import { buildStrokes } from '../src/music/patterns';
 import { Scorer } from '../src/game/scoring';
 
 /** Simulate a player following the target, shifted by `offset` seconds. */
-function play(beat: string, bpm: number, offset: number, faderFor: (sound: boolean) => number) {
+/** `size` scales every move (the player picks how far to turn); `drift` adds strokes per second of creep. */
+function play(beat: string, bpm: number, offset: number, faderFor: (sound: boolean) => number, size = 1, drift = 0) {
   const strokes = buildStrokes(beat, 1, bpm);
   const samples: Sample[] = [];
   const sc = new Scorer(strokes, samples);
@@ -15,7 +16,7 @@ function play(beat: string, bpm: number, offset: number, faderFor: (sound: boole
     const st = strokes.find((s) => tt >= s.t0 && tt < s.t1);
     // Between moves the record holds where it is.
     if (st) pos = st.x0 + ((tt - st.t0) / (st.t1 - st.t0)) * (st.x1 - st.x0);
-    const s = { t, pos, fader: st ? faderFor(st.sound) : 0 };
+    const s = { t, pos: pos * size + drift * Math.max(0, t), fader: st ? faderFor(st.sound) : 0 };
     samples.push(s);
     sc.feed(s);
     sc.update(t);
@@ -55,5 +56,17 @@ describe('Scorer', () => {
   it('sees the pause in a Tear as two pushes', () => {
     const sc = play('F.Fb', 90, 0, (s) => (s ? 1 : 0));
     expect(sc.results.filter((r) => r.deltaMs !== null).length).toBe(sc.results.length);
+  });
+
+  it('scores small moves the same as full ones: only timing and direction count', () => {
+    const sc = play('F.B.', 90, 0, () => 1, 0.15);
+    // A very slow first push from rest is seen a little late (it has to pass EPS first).
+    expect(sc.results.every((r) => r.deltaMs !== null && Math.abs(r.deltaMs) <= 30)).toBe(true);
+  });
+
+  it('keeps scoring when pushes are bigger than pulls (the record creeps forward)', () => {
+    // Unclamped travel: after a few seconds the record is far past one stroke, and still scores.
+    const sc = play('FBFB', 90, 0, () => 1, 0.3, 0.6);
+    expect(sc.results.every((r) => r.deltaMs !== null)).toBe(true);
   });
 });

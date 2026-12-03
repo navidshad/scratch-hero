@@ -2,7 +2,7 @@ import { go, session, type Screen } from '../app';
 import { audio } from '../audio/engine';
 import { GROOVES, grooveById } from '../audio/grooves';
 import { Lane } from '../game/lane';
-import { Scorer, type Judgement } from '../game/scoring';
+import { Scorer } from '../game/scoring';
 import { Staff, type StaffBar } from '../game/staff';
 import { KeyboardInput } from '../input/keyboard';
 import { getMidiAccess, listInputs, MidiInput } from '../input/midi';
@@ -14,7 +14,6 @@ import { movesInBar } from '../music/notation';
 import { BEATS_PER_BAR, buildLoop, loopSeconds, loopStrokes, type Stroke } from '../music/patterns';
 import { loadMap, loadSettings, saveSettings } from '../storage';
 
-const JOG_CIRC = 2 * Math.PI * 62; // the dial's ring, r = 62
 const COUNT_IN_BEATS = BEATS_PER_BAR;
 const BPM_MIN = 50;
 const BPM_MAX = 140;
@@ -68,10 +67,9 @@ export const practiceScreen: Screen = (root, param) => {
         <div class="ctl">
           <svg width="72" height="72" viewBox="0 0 140 140" fill="none" role="img" aria-label="Jog wheel">
             <circle cx="70" cy="70" r="62" fill="#0f121a" stroke="#2a3142" stroke-width="8"/>
-            <circle id="jog-arc" cx="70" cy="70" r="62" stroke="#38bdf8" stroke-width="8" stroke-linecap="round" stroke-dasharray="0 400" transform="rotate(-90 70 70)"/>
             <g id="jog-needle"><path d="M70 46V20" stroke="#e9ecf4" stroke-width="6" stroke-linecap="round"/></g>
           </svg>
-          <div class="step-col"><span class="k">Jog · size</span><span class="v" style="color:var(--blue)" id="jog-v">0%</span></div>
+          <div class="step-col"><span class="k">Jog · way</span><span class="v" style="color:var(--blue)" id="jog-v">still</span></div>
         </div>
         <div class="ctl">
           <div class="fader-view"><div class="track"></div><div class="cap" id="fader-cap"></div></div>
@@ -111,7 +109,6 @@ export const practiceScreen: Screen = (root, param) => {
   let scorer: Scorer | null = null;
   let running = false;
   let audioOn = false;
-  let lastJudge: { judgement: Judgement; at: number } | null = null;
   let raf = 0;
 
   const beatSec = () => 60 / settings.bpm;
@@ -198,9 +195,12 @@ export const practiceScreen: Screen = (root, param) => {
     $('kbd-help').classList.toggle('hidden', input.kind !== 'keyboard');
     input.onChange = (s, perfMs) => {
       if (!running) return;
-      record(clock.fromPerf(perfMs), s.recordPos, s.fader);
+      record(clock.fromPerf(perfMs), travel(s), s.fader);
     };
   }
+
+  /** How far the record has moved, in strokes, never clamped (so any size of move counts). */
+  const travel = (s: ControlState) => s.jogTurns / STROKE_TURNS;
 
   function record(t: number, pos: number, fader: number) {
     const sample = { t: t - settings.latencyMs / 1000, pos, fader };
@@ -214,10 +214,8 @@ export const practiceScreen: Screen = (root, param) => {
     input?.recenter();
     recorder.clear();
     rebuild();
-    scorer!.onJudge = (_i, r) => {
-      lastJudge = { judgement: r.judgement!, at: clock.now() };
-    };
-    lastJudge = null;
+    lane.reset();
+    scorer!.onJudge = (i, r) => lane.judged(i, strokes[i], r.judgement!, clock.now());
     clock.start(COUNT_IN_BEATS * beatSec());
     eng.startBeat(clock, settings.bpm, COUNT_IN_BEATS, grooveById(settings.groove));
     running = true;
@@ -250,7 +248,7 @@ export const practiceScreen: Screen = (root, param) => {
     if (running) {
       now = clock.now();
       addLoops(now);
-      record(now, st.recordPos, st.fader);
+      record(now, travel(st), st.fader);
       scorer!.update(now);
       if (now < 0) countIn = Math.ceil(-now / beatSec());
       const sum = scorer!.summary();
@@ -260,7 +258,7 @@ export const practiceScreen: Screen = (root, param) => {
       $('loops').textContent = now >= 0 ? `Loop ${Math.floor(now / loopSec()) + 1}` : 'Get ready';
     }
 
-    if (audioOn) eng.updateVoice(st.recordPos, st.fader);
+    if (audioOn) eng.updateVoice(travel(st), st.fader);
     const past = Lane.visibleRange(settings.bpm).past;
     lane.draw({
       now,
@@ -269,21 +267,16 @@ export const practiceScreen: Screen = (root, param) => {
       results: scorer!.results,
       samples: recorder.samples,
       firstSample: Math.max(0, recorder.indexAt(now - past) - 1),
-      pos: st.recordPos,
       fader: st.fader,
-      lastJudge,
       countIn,
     });
 
     const sb = staffBars(now);
     staff.draw({ ...sb, judged: (m) => (running ? scorer!.results[m]?.judgement : null) });
 
-    // jog + fader mini views. The needle turns 1:1 with the real wheel;
-    // the blue arc is one full push (STROKE_TURNS of a turn) when filled.
-    const p = Math.max(0, Math.min(1, st.recordPos));
+    // jog + fader mini views. The needle turns 1:1 with the real wheel.
     $('jog-needle').setAttribute('transform', `rotate(${(st.jogTurns * 360) % 360} 70 70)`);
-    $('jog-arc').setAttribute('stroke-dasharray', `${p * STROKE_TURNS * JOG_CIRC} ${JOG_CIRC}`);
-    $('jog-v').textContent = `Push ${Math.round(p * 100)}%`;
+    $('jog-v').textContent = lane.motion === 1 ? '→ push' : lane.motion === -1 ? '← pull' : 'still';
     $('fader-cap').style.left = `${13 + st.fader * 194}px`;
     $('fader-v').textContent = st.fader < 0.02 ? 'closed' : `${Math.round(st.fader * 100)}% open`;
   }

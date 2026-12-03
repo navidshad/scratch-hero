@@ -9,7 +9,9 @@ export interface ControlState {
   fader: number;
   /**
    * How far the jog wheel has physically turned, in full turns (not clamped).
-   * Used to draw the jog dial 1:1 with the real wheel.
+   * Used to draw the jog dial 1:1 with the real wheel, and (divided by
+   * STROKE_TURNS) as the record's travel for scoring and sound: unlike
+   * recordPos it never gets stuck at an edge, so any size of move counts.
    */
   jogTurns: number;
   /** Hand on top of the platter (MIDI only). */

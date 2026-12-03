@@ -44,8 +44,18 @@ export interface Summary {
   bestCombo: number;
 }
 
-/** Minimum move (in strokes) that counts as a real push or pull. */
-const MOVE = 0.1;
+/**
+ * Minimum move (in strokes) that counts as a real push or pull: 0.05 of a
+ * quarter turn is about 4.5° of jog. Small on purpose: how far to turn is
+ * the player's choice, only timing and direction are scored.
+ */
+const MOVE = 0.05;
+/**
+ * A move is seen only once it has gone MOVE far, which for a small, slow move
+ * can be well after it began (its onset time is still the real start). So a
+ * stroke is called a miss this much later than the match window.
+ */
+const DETECT_GRACE = 0.25;
 /** Smaller changes are treated as noise. */
 const EPS = 0.01;
 /** No movement for this long (s) = the hand stopped. */
@@ -68,6 +78,8 @@ export class Scorer {
   private extT = 0;
   private leaveT: number | null = null;
   private lastPos = 0;
+  /** Where the record was when it last moved by more than EPS (rest detection). */
+  private restRef = 0;
   private lastMoveT = -Infinity;
   private started = false;
   /** Strokes before this index are fully scored; the loops below start here. */
@@ -92,7 +104,7 @@ export class Scorer {
   feed(s: Sample): void {
     if (!this.started) {
       this.started = true;
-      this.ext = this.lastPos = s.pos;
+      this.ext = this.lastPos = this.restRef = s.pos;
       this.extT = this.lastMoveT = s.t;
       return;
     }
@@ -121,7 +133,12 @@ export class Scorer {
       this.extT = s.t;
     }
 
-    if (Math.abs(s.pos - this.lastPos) > EPS / 2) this.lastMoveT = s.t;
+    // Compare with a reference point, not the previous sample: a slow, small
+    // move changes very little between two samples but is still moving.
+    if (Math.abs(s.pos - this.restRef) > EPS) {
+      this.lastMoveT = s.t;
+      this.restRef = s.pos;
+    }
     this.lastPos = s.pos;
   }
 
@@ -130,7 +147,7 @@ export class Scorer {
     this.checkRest(now);
     for (let i = this.open; i < this.strokes.length; i++) {
       const st = this.strokes[i];
-      if (st.t0 + MATCH_WINDOW >= now) break;
+      if (st.t0 + MATCH_WINDOW + DETECT_GRACE >= now) break;
       const r = this.results[i];
       if (r.judgement === null) {
         r.judgement = 'miss';
