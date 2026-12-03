@@ -1,4 +1,4 @@
-# Scratch Trainer
+# Scratch Lab
 
 **Practice DJ scratching like a rhythm game, in your browser.**
 
