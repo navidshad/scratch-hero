@@ -78,7 +78,6 @@ export const practiceScreen: Screen = (root, param) => {
           ${menuButton()}
           <h1 class="ex-title" title="${title}">${title}</h1>
           <button class="icon-btn" id="details-btn" aria-label="Exercise details and controls" aria-expanded="false" aria-controls="details"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="8" stroke="currentColor" stroke-width="1.8"/><path d="M10 9v5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="10" cy="6.2" r="1.2" fill="currentColor"/></svg></button>
-          <a class="btn small" href="#/lessons">All lessons</a>
         </div>
         <div class="r">
           <button class="icon-btn panel-btn" id="panel-btn" aria-label="Session settings" aria-expanded="false" aria-controls="session">${SLIDERS_ICON}</button>

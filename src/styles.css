@@ -249,7 +249,6 @@ kbd { font-family: var(--body); font-size: 12px; border: 1px solid var(--line-2)
 }
 
 /* ── practice: exercise info + staff ── */
-.practice .head .l .btn.small { white-space: nowrap; }
 .practice .head { position: relative; }
 .details { position: absolute; top: 52px; left: 40px; z-index: 5; width: 400px; max-width: calc(100vw - 32px); padding: 14px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 32px rgba(0,0,0,.45); font-size: 14px; line-height: 1.5; color: var(--text-2); }
 .details { max-height: calc(100dvh - 80px); overflow-y: auto; box-sizing: border-box; }
@@ -320,7 +319,7 @@ kbd { font-family: var(--body); font-size: 12px; border: 1px solid var(--line-2)
 .session h3 span { text-transform: none; letter-spacing: 0; color: var(--text-2); font-variant-numeric: tabular-nums; }
 .session .hint { margin: 0; font-size: 12px; line-height: 1.45; color: var(--text-3); }
 .session input[type="range"] { width: 100%; accent-color: var(--blue); margin: 0; }
-.session input:disabled { opacity: .4; }
+.session input[type="range"]:disabled { opacity: .4; }
 .tempo { display: flex; align-items: center; justify-content: space-between; }
 .tempo-val { font-size: 14px; color: var(--text-2); }
 .tempo-val b { font-family: var(--display); font-size: 26px; color: var(--text); font-variant-numeric: tabular-nums; }
@@ -349,7 +348,8 @@ kbd { font-family: var(--body); font-size: 12px; border: 1px solid var(--line-2)
   .hud-score .v { font-size: 17px; }
 }
 .groove { position: relative; cursor: pointer; }
-.groove input { position: absolute; opacity: 0; }
+/* The real radio stays for keyboard and screen readers, but invisible: the label is the button. */
+.groove input { position: absolute; inset: 0; margin: 0; opacity: 0; appearance: none; pointer-events: none; }
 .groove span { display: block; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line-2); font-size: 13px; color: var(--text-2); text-align: center; }
 .groove:hover span { border-color: var(--text-3); }
 .groove input:checked + span { border-color: var(--blue); color: var(--text); background: rgba(56, 189, 248, .12); }
@@ -376,11 +376,10 @@ kbd { font-family: var(--body); font-size: 12px; border: 1px solid var(--line-2)
   .practice.panel-open .session { transform: none; visibility: visible; transition: transform .22s ease; }
   .practice.panel-open .panel-scrim { opacity: 1; pointer-events: auto; }
 }
-/* Small screens: the header must fit. The exercise name shrinks; All lessons lives in the ≡ menu. */
+/* Small screens: the header must fit, so the exercise name shrinks. */
 @media (max-width: 760px) {
   .practice .head { gap: 4px; }
   .practice .head .l { flex: 1; min-width: 0; gap: 4px; }
-  .practice .head .l .btn.small { display: none; }
   .ex-title { font-size: 16px; }
   .details { left: 0; right: 0; width: auto; max-width: none; }
 }
