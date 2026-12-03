@@ -12,6 +12,21 @@
 /** Silence before the sound starts: where the record sits at position 0. */
 export const CUE_SEC = 0.15;
 
+/**
+ * The needle's place on the sound (strokes from the cue), given the record
+ * position `pos` and how far the record has slipped so far (`slip`). Like a
+ * record on a slipmat: past the start (`lo`) or the end (`hi`) of the sound
+ * the needle stays there and the record slips under it. Without this, the
+ * small differences between pushes and pulls add up over a long session and
+ * the needle wanders off the sound (into the silent cue, or past the end).
+ */
+export function slipNeedle(pos: number, slip: number, lo: number, hi: number): { at: number; slip: number } {
+  const at = pos - slip;
+  if (at < lo) return { at: lo, slip: pos - lo };
+  if (at > hi) return { at: hi, slip: pos - hi };
+  return { at, slip };
+}
+
 export interface Voice {
   id: string;
   name: string;

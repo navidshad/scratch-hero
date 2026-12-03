@@ -21,8 +21,13 @@ export interface LoopFile {
   url: string;
   /** The tempo it was recorded at. */
   bpm: number;
-  /** Bars in one pass of the loop; it repeats from the file's start after them. */
+  /** Bars in one pass of the loop; it repeats from `start` after them. */
   bars: number;
+  /**
+   * Seconds of silence before the first beat (MP3 files begin with a little).
+   * The loop starts and repeats from here, or every pass would stumble.
+   */
+  start: number;
 }
 
 export interface Groove {
@@ -67,10 +72,10 @@ export function loopRate(bpm: number, loopBpm: number): number {
   return best;
 }
 
-const recorded = (id: string, name: string, url: string, bpm: number, bars: number): Groove => ({
+const recorded = (id: string, name: string, url: string, bpm: number, bars: number, start: number): Groove => ({
   id,
   name,
-  loop: { url, bpm, bars },
+  loop: { url, bpm, bars, start },
   kick: '',
   snare: '',
   hat: '',
@@ -91,13 +96,15 @@ export const GROOVES: Groove[] = [
     roots: [0, 5],
     chord: [12, 15, 19, 22],
   },
-  recorded('breakbeat', 'Breakbeat', breakbeat100, 100, 4),
-  recorded('gritty', 'Gritty boom bap', gritty89, 89, 2),
-  recorded('hiphop', 'Hip hop drums', hiphop86, 86, 8),
-  recorded('rap', 'Rap beat', rap92, 92, 28),
-  recorded('piano', 'Piano groove', pianoGroove85, 85, 8),
-  recorded('jazzy', 'Jazzy keys', jazzyKeys100, 100, 12),
-  recorded('slow', 'Slow piano', slowPiano70, 70, 4),
+  // start: where the first beat is in the decoded file (measured)
+  recorded('breakbeat', 'Breakbeat', breakbeat100, 100, 4, 0.011),
+  // The whole file after its lead-in is exactly 2 bars: 2 × 240 / (5.393 − 0.0125)
+  recorded('gritty', 'Gritty boom bap', gritty89, 89.21, 2, 0.0125),
+  recorded('hiphop', 'Hip hop drums', hiphop86, 86, 8, 0),
+  recorded('rap', 'Rap beat', rap92, 92, 28, 0.0154),
+  recorded('piano', 'Piano groove', pianoGroove85, 85, 8, 0.045),
+  recorded('jazzy', 'Jazzy keys', jazzyKeys100, 100, 12, 0.045),
+  recorded('slow', 'Slow piano', slowPiano70, 70, 4, 0),
 ];
 
 export const grooveById = (id: string) => GROOVES.find((g) => g.id === id) ?? GROOVES.find((g) => g.id === 'boombap')!;

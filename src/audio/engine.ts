@@ -3,7 +3,7 @@ import { STROKE_TURNS } from '../input/types';
 import { loopFileSec, loopRate, type Groove } from './grooves';
 import { loadCustom } from './custom-voice';
 import { mipLevels } from './mip';
-import { CUE_SEC, voiceById } from './voices';
+import { CUE_SEC, slipNeedle, voiceById } from './voices';
 import workletUrl from './voice-worklet.ts?worker&url';
 
 /**
@@ -50,6 +50,8 @@ export class AudioEngine {
   private loopSrc: AudioBufferSourceNode | null = null;
   /** Bumped by stopBeat(), so a loop still loading knows not to start. */
   private beatRun = 0;
+  /** How far the record has slipped under the needle, in strokes (see slipNeedle). */
+  private slip = 0;
   /** The next updateVoice() jumps straight to its position (see resetVoice). */
   private fresh = true;
 
@@ -119,7 +121,12 @@ export class AudioEngine {
   updateVoice(pos: number, fader: number): void {
     if (!this.voice) return;
     const t = this.ctx.currentTime;
-    const at = (CUE_SEC + pos * STROKE_SEC) * this.ctx.sampleRate;
+    const sr = this.ctx.sampleRate;
+    // The needle may go back over the whole cue (silence) and on to the sound's end.
+    const soundSec = this.levelsOf(this.voiceId)[0].length / sr - CUE_SEC;
+    const needle = slipNeedle(pos, this.slip, -CUE_SEC / STROKE_SEC, soundSec / STROKE_SEC);
+    this.slip = needle.slip;
+    const at = (CUE_SEC + needle.at * STROKE_SEC) * sr;
     if (this.fresh) {
       // Jump there in silence; the fader opens from the next frame on.
       this.fresh = false;
@@ -139,6 +146,7 @@ export class AudioEngine {
    */
   resetVoice(): void {
     this.fresh = true;
+    this.slip = 0; // the new source starts with the record on the cue
     this.voice?.gain.setTargetAtTime(0, this.ctx.currentTime, 0.004);
   }
 
@@ -296,16 +304,16 @@ export class AudioEngine {
     }
     if (run !== this.beatRun) return; // stopped or paused meanwhile
     const rate = loopRate(bpm, l.bpm);
-    const len = Math.min(loopFileSec(l), buf.duration);
+    const len = Math.min(loopFileSec(l), buf.duration - l.start);
     const when = clock.toCtx(at);
     const startAt = Math.max(when, this.ctx.currentTime + 0.01);
     const songT = at + (startAt - when);
-    const offset = (((songT * rate) % len) + len) % len;
+    const offset = l.start + ((((songT * rate) % len) + len) % len);
     const src = this.ctx.createBufferSource();
     src.buffer = buf;
     src.loop = true;
-    src.loopStart = 0;
-    src.loopEnd = len;
+    src.loopStart = l.start;
+    src.loopEnd = l.start + len;
     src.playbackRate.value = rate;
     src.connect(this.music ??= this.makeMusicBus());
     src.start(startAt, offset);

@@ -1,6 +1,5 @@
 import { cleanBar, stepsPerBeat } from '../music/patterns';
 import { countLabel, notateBar, type Sym } from '../music/notation';
-import type { Judgement } from './scoring';
 
 /**
  * One-line rhythm staff drawn on a canvas: notes, rests, beams, ties and
@@ -22,6 +21,9 @@ const C = {
   white: '#e9ecf4',
 };
 
+/** Push blue and pull purple, the lane's column colours, at opacity `a`. */
+const dirColor = (push: boolean, a: number) => (push ? `rgba(56,189,248,${a})` : `rgba(167,139,250,${a})`);
+
 export interface StaffBar {
   pattern: string;
   /** Global index of the bar's first move (= its first stroke). */
@@ -38,8 +40,6 @@ export interface StaffFrame {
   play: { bar: number; frac: number } | null;
   /** Ghost cursor: where the player's hands are (see game/ghost.ts). null = hidden. */
   ghost?: { bar: number; frac: number; wrong: boolean } | null;
-  /** Judgement of a move (by global index), if it has one. */
-  judged?: (move: number) => Judgement | null | undefined;
 }
 
 const STAFF_Y = 62;
@@ -98,7 +98,7 @@ export class Staff {
     f.bars.forEach((b, i) => {
       const x0 = left + i * barW;
       const active = f.play?.bar === i ? f.play.frac : null;
-      this.drawBar(b, x0, barW, active, f.judged);
+      this.drawBar(b, x0, barW, active);
       this.barLine(x0 + barW, !!b.repeatEnd);
       if (b.label) {
         g.font = '600 11px Inter, sans-serif';
@@ -170,7 +170,7 @@ export class Staff {
     }
   }
 
-  private drawBar(b: StaffBar, x0: number, w: number, active: number | null, judged: StaffFrame['judged']) {
+  private drawBar(b: StaffBar, x0: number, w: number, active: number | null) {
     const g = this.ctx;
     const bar = cleanBar(b.pattern);
     const n = bar.length;
@@ -180,17 +180,15 @@ export class Staff {
     const activeStep = active === null ? -1 : active * n;
 
     const colorOf = (s: Sym): string => {
-      if (s.kind === 'rest') return activeStep >= s.step && activeStep < s.step + s.len ? C.blue : C.note;
+      const on = activeStep >= s.step && activeStep < s.step + s.len;
+      if (s.kind === 'rest') return on ? C.white : C.note;
       // The tied-on part of a note takes the colour of its first part.
-      let m = s.move;
-      if (m === null || m === undefined) {
-        const i = syms.indexOf(s);
-        for (let k = i - 1; k >= 0 && (m === null || m === undefined); k--) m = syms[k].move;
-      }
-      const j = m !== null && m !== undefined ? judged?.(m) : null;
-      if (j) return j === 'perfect' ? C.green : j === 'good' ? C.amber : C.red;
-      if (activeStep >= s.step && activeStep < s.step + s.len) return C.blue;
-      return s.c === 'f' || s.c === 'b' ? C.ghost : C.note;
+      let c = s.c;
+      for (let k = syms.indexOf(s) - 1; k >= 0 && !c; k--) c = syms[k].c;
+      // Colour = direction, as in the lane: push blue, pull purple. How well a
+      // move was played shows in the lane, so the staff stays calm to read.
+      const soft = c === 'f' || c === 'b';
+      return dirColor(c === 'F' || c === 'f', on ? 1 : soft ? 0.4 : 0.7);
     };
 
     // counts under the staff
