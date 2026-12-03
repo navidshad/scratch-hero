@@ -1,11 +1,11 @@
 import { go, LISTEN_ICON, menuButton, session, STOP_ICON, type Screen } from '../app';
-import { RhythmDemo, stopDemo } from '../audio/demo';
 import { audio } from '../audio/engine';
 import { GROOVES, grooveById } from '../audio/grooves';
 import { Lane } from '../game/lane';
 import { Ghost } from '../game/ghost';
 import { Scorer } from '../game/scoring';
 import { Staff, type StaffBar, type StaffFrame } from '../game/staff';
+import { AutoInput } from '../input/auto';
 import { KeyboardInput } from '../input/keyboard';
 import { getMidiAccess, listInputs, MidiInput } from '../input/midi';
 import { Recorder } from '../input/recorder';
@@ -18,6 +18,8 @@ import { loadMap, loadSettings, saveSettings } from '../storage';
 import { withPresetPlay } from '../input/presets';
 
 const COUNT_IN_BEATS = BEATS_PER_BAR;
+/** Listen: how many loops the virtual player plays. */
+const LISTEN_LOOPS = 2;
 const BPM_MIN = 50;
 const BPM_MAX = 140;
 /** Bars shown at once on the staff. */
@@ -113,7 +115,7 @@ export const practiceScreen: Screen = (root, param) => {
           <span class="notice hidden" id="msg-notice"></span>
           <div class="pause-actions">
             <button class="btn primary" id="msg-play">${PLAY_ICON}<span>Play</span></button>
-            <button class="btn" id="msg-listen" aria-pressed="false">${LISTEN_ICON}<span>Listen</span></button>
+            <button class="btn" id="msg-listen">${LISTEN_ICON}<span>Listen</span></button>
           </div>
           <span class="keys" id="msg-keys"></span>
         </div>
@@ -216,9 +218,14 @@ export const practiceScreen: Screen = (root, param) => {
   /** A problem to show on the start overlay (e.g. the controller is missing). */
   let notice = '';
   let raf = 0;
-  /** Listen: the computer plays the rhythm (before a run). Its song time, or null. */
-  let demo: RhythmDemo | null = null;
-  let demoNow = 0;
+  /**
+   * Listen: a run played by the virtual player instead of the player. It is
+   * a real run (same lane, scoring, voice, jog and fader views), only its
+   * hands are AutoInput, and it ends after LISTEN_LOOPS with no score.
+   */
+  let auto: AutoInput | null = null;
+  /** Whose hands the run reads: the virtual player's while listening, else the player's. */
+  const hands = () => auto ?? input;
 
   const beatSec = () => 60 / settings.bpm;
   const barSec = () => BEATS_PER_BAR * beatSec();
@@ -264,7 +271,7 @@ export const practiceScreen: Screen = (root, param) => {
         label: running ? (li === 0 ? `Loop ${n + 1}` : undefined) : undefined,
       });
     }
-    const play = (running || demo) && now >= 0 ? { bar: songBar - first, frac: (now % barSec()) / barSec() } : null;
+    const play = running && now >= 0 ? { bar: songBar - first, frac: (now % barSec()) / barSec() } : null;
     // The ghost is drawn only while it is on the bars shown.
     const gs = running ? ghost?.state(now, beatSec()) : null;
     let ghostAt: { bar: number; frac: number; wrong: boolean } | null = null;
@@ -293,11 +300,11 @@ export const practiceScreen: Screen = (root, param) => {
       </section>`;
     renderSession();
     const playing = running && !paused;
-    $('play').innerHTML = playing ? PAUSE_ICON : PLAY_ICON;
-    $('play').setAttribute('aria-label', playing ? 'Pause' : paused ? 'Resume' : 'Play');
+    $('play').innerHTML = auto ? STOP_ICON : playing ? PAUSE_ICON : PLAY_ICON;
+    $('play').setAttribute('aria-label', auto ? 'Stop listening' : playing ? 'Pause' : paused ? 'Resume' : 'Play');
     $('lane-msg').classList.toggle('hidden', running);
     $('hud').classList.toggle('hidden', !running);
-    $('hud-ring').classList.toggle('hidden', !settings.lengthSec);
+    $('hud-ring').classList.toggle('hidden', !settings.lengthSec || !!auto);
     $('pause-menu').classList.toggle('hidden', !paused);
     if (paused) {
       $('pause-info').textContent = `${fmtTime(Math.max(0, pausedAt))} played · ${$('acc').textContent} so far. Resume counts you in again.`;
@@ -335,16 +342,20 @@ export const practiceScreen: Screen = (root, param) => {
     renderStatic(); // the ⓘ panel's controls list follows the input
     // Either deck's Play button does what Enter does: start, pause, resume.
     input.onPlay = () => toggle();
-    input.onChange = (s, perfMs) => {
-      if (!running) return;
-      record(clock.fromPerf(perfMs), travel(s), s.fader);
-    };
+    // While listening, the virtual player's hands count, not the player's.
+    input.onChange = (s, perfMs) => !auto && onHands(s, perfMs);
   }
 
 
+  /** Every change any input reports (the player's controller or the virtual player). */
+  function onHands(s: ControlState, perfMs: number) {
+    if (running) record(clock.fromPerf(perfMs), travel(s), s.fader);
+  }
+
   function record(t: number, pos: number, fader: number) {
     if (paused || t < holdUntil) return;
-    const sample = { t: t - settings.latencyMs / 1000, pos, fader };
+    // The virtual player has no latency to make up for.
+    const sample = { t: auto ? t : t - settings.latencyMs / 1000, pos, fader };
     recorder.push(sample);
     const last = recorder.samples[recorder.samples.length - 1];
     if (needResync) {
@@ -353,14 +364,18 @@ export const practiceScreen: Screen = (root, param) => {
     } else scorer!.feed(last);
   }
 
-  async function start() {
-    stopDemo();
+  /** Start a run. With `listen`, the virtual player plays it (see `auto`). */
+  async function start(listen = false) {
     showPanel(false); // the drawer would cover the lane
     await eng.resume();
     audioOn = true;
+    eng.resetVoice(); // new hands: don't hear the jump to where they are
     input?.recenter();
     recorder.clear();
     rebuild();
+    // The same strokes the scorer judges (the array grows as loops are added).
+    auto = listen ? new AutoInput(strokes, () => clock.now()) : null;
+    if (auto) auto.onChange = onHands;
     lane.reset();
     ghost = new Ghost(strokes);
     scorer!.onMove = (dir, t, note) => ghost!.move(dir, t, note);
@@ -370,6 +385,7 @@ export const practiceScreen: Screen = (root, param) => {
       if (r.wrongWay) ghost!.wrong(now);
     };
     clock.start(COUNT_IN_BEATS * beatSec());
+    auto?.start();
     eng.startBeat(clock, settings.bpm, COUNT_IN_BEATS, grooveById(settings.groove));
     running = true;
     renderStatic();
@@ -378,6 +394,7 @@ export const practiceScreen: Screen = (root, param) => {
   /** Pause: time, music and scoring all freeze. The pause menu offers resume, restart or finish. */
   async function pause() {
     if (!running || paused) return;
+    if (auto) return stop(false); // listening has no pause: it just stops
     paused = true;
     pausedAt = clock.now();
     await eng.pauseBeat();
@@ -400,6 +417,13 @@ export const practiceScreen: Screen = (root, param) => {
   function stop(score: boolean) {
     const now = paused ? pausedAt : clock.now();
     const summary = scorer!.summary();
+    if (auto) {
+      // The virtual player's run is not the player's: no score.
+      auto.dispose();
+      auto = null;
+      score = false;
+      eng.resetVoice(); // the player's hands take the voice back
+    }
     running = false;
     paused = false;
     holdUntil = -Infinity;
@@ -418,9 +442,7 @@ export const practiceScreen: Screen = (root, param) => {
 
   function frame() {
     raf = requestAnimationFrame(frame);
-    // While Listen plays, the virtual player's hands are shown on the jog and fader.
-    const hands = demo?.input ?? input;
-    const st: ControlState = hands?.state() ?? { recordPos: 0, fader: 0, touch: false, jogTurns: 0 };
+    const st: ControlState = hands()?.state() ?? { recordPos: 0, fader: 0, touch: false, jogTurns: 0 };
     let now = -beatSec();
     let countIn: number | null = null;
 
@@ -434,7 +456,9 @@ export const practiceScreen: Screen = (root, param) => {
       } else {
         now = real;
         addLoops(now);
-        record(now, travel(st), st.fader);
+        // A frame's reading too, for inputs that only report changes. The
+        // virtual player reports every few ms by itself, in order.
+        if (!auto) record(now, travel(st), st.fader);
         scorer!.update(now);
         if (now < 0) countIn = Math.ceil(-now / beatSec());
       }
@@ -442,21 +466,20 @@ export const practiceScreen: Screen = (root, param) => {
       $('acc').textContent = sum.total ? `${Math.round(sum.accuracy)}%` : '–';
       $('combo').textContent = scorer!.combo > 1 ? `×${scorer!.combo}` : '';
       $('time').textContent = fmtTime(Math.max(0, now));
-      if (settings.lengthSec) {
+      if (settings.lengthSec && !auto) {
         const t = Math.max(0, now);
         $('hud-arc').setAttribute('stroke-dashoffset', String(RING * Math.min(1, t / settings.lengthSec)));
         $('hud-left').textContent = fmtTime(Math.max(0, Math.ceil(settings.lengthSec - t)));
         // Time's up: end the run and show the score.
         if (now >= settings.lengthSec && !paused) return stop(true);
       }
-      $('loops').textContent = now >= 0 ? `Loop ${Math.floor(now / loopSec()) + 1}` : 'Get ready';
-    } else if (demo) {
-      now = demoNow;
-      addLoops(now);
+      const loopN = Math.floor(now / loopSec()) + 1;
+      $('loops').textContent = (auto ? 'Listening · ' : '') + (now >= 0 ? `Loop ${loopN}` : 'Get ready');
+      // Listening ends by itself, with no score.
+      if (auto && loopN > LISTEN_LOOPS) return stop(false);
     }
 
-    // While Listen plays, the demo feeds the voice from the same hands.
-    if (audioOn && !demo) eng.updateVoice(travel(st), st.fader);
+    if (audioOn) eng.updateVoice(travel(st), st.fader);
     const past = lane.visibleRange(settings.bpm).past;
     lane.draw({
       now,
@@ -474,8 +497,7 @@ export const practiceScreen: Screen = (root, param) => {
 
     // jog + fader mini views. The needle turns 1:1 with the real wheel.
     $('jog-needle').setAttribute('transform', `rotate(${(st.jogTurns * 360) % 360} 70 70)`);
-    const motion = demo ? demo.input.motion() : lane.motion;
-    $('jog-v').textContent = motion === 1 ? '→ push' : motion === -1 ? '← pull' : 'still';
+    $('jog-v').textContent = lane.motion === 1 ? '→ push' : lane.motion === -1 ? '← pull' : 'still';
     // CSS places the cap from this (0 = left end, 1 = right end), at any cap size.
     $('fader-cap').style.setProperty('--f', String(st.fader));
     $('fader-v').textContent = st.fader < 0.02 ? 'closed' : `${Math.round(st.fader * 100)}% open`;
@@ -534,25 +556,8 @@ export const practiceScreen: Screen = (root, param) => {
   const toggle = () => (!running ? start() : paused ? resume() : pause());
   $('play').addEventListener('click', toggle);
   $('msg-play').addEventListener('click', toggle);
-  const setListen = (on: boolean) => {
-    const b = $('msg-listen');
-    b.innerHTML = on ? `${STOP_ICON}<span>Stop</span>` : `${LISTEN_ICON}<span>Listen</span>`;
-    b.setAttribute('aria-pressed', String(on));
-  };
-  /** Hear the rhythm first: the computer plays it twice at the session tempo and music. */
-  $('msg-listen').addEventListener('click', () => {
-    if (demo) return stopDemo();
-    const d = new RhythmDemo(exercise, settings.bpm, grooveById(settings.groove));
-    d.onFrame = (now) => (demoNow = now);
-    d.onEnd = () => {
-      if (demo === d) demo = null;
-      setListen(false);
-    };
-    demo = d;
-    demoNow = -beatSec();
-    setListen(true);
-    void d.start();
-  });
+  /** Hear and see the rhythm first: the virtual player plays a short run. */
+  $('msg-listen').addEventListener('click', () => start(true));
   $('resume').addEventListener('click', resume);
   $('restart').addEventListener('click', () => {
     stop(false);
@@ -572,7 +577,6 @@ export const practiceScreen: Screen = (root, param) => {
     }),
   );
   const setBpm = (bpm: number) => {
-    stopDemo(); // it plays at the old tempo
     settings = saveSettings({ bpm: Math.min(BPM_MAX, Math.max(BPM_MIN, bpm)) });
     rebuild();
     renderStatic();
@@ -615,7 +619,6 @@ export const practiceScreen: Screen = (root, param) => {
 
   return () => {
     cancelAnimationFrame(raf);
-    stopDemo();
     if (running) stop(false);
     input?.dispose();
     window.removeEventListener('keydown', onKey);

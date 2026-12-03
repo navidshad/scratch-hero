@@ -23,16 +23,30 @@ export function handsAt(strokes: Stroke[], t: number): { pos: number; fader: num
   return { pos: s.x0 + (s.x1 - s.x0) * strokeShape(u), fader: s.sound ? 1 : 0, dir: u < 1 ? s.dir : 0 };
 }
 
+/** How often (s) the virtual player reports its hands, like a controller sending MIDI. */
+const TICK = 0.005;
+/** After a stall (a slow or hidden page), report at most this much of what was missed (s). */
+const CATCH_UP = 2;
+
 /**
  * The virtual player: a controller with no one at it, whose jog and fader
  * play the strokes of a rhythm by themselves. It is an input like the
  * keyboard or a MIDI controller, so everything that reads the player's
- * hands (the voice, the jog and fader views) reads it the same way.
+ * hands (scoring, the lane, the voice, the jog and fader views) reads it the
+ * same way, and none of that code needs to know who is playing.
+ *
+ * Like a controller, it reports every change through onChange, on its own
+ * timer: every TICK of song time is reported even when the page draws few
+ * frames, so its moves are always seen in full.
  */
 export class AutoInput implements InputSource {
   readonly kind = 'auto' as const;
   onChange: ((s: ControlState, perfMs: number) => void) | null = null;
   onPlay: (() => void) | null = null;
+
+  private timer = 0;
+  /** Song time of the last report. */
+  private sent: number | null = null;
 
   /** `now` gives the song time the strokes are timed in. */
   constructor(
@@ -41,17 +55,37 @@ export class AutoInput implements InputSource {
   ) {}
 
   state(): ControlState {
-    const h = handsAt(this.strokes, this.now());
+    return this.stateAt(this.now());
+  }
+
+  /** Where the hands are at song time `t`. */
+  stateAt(t: number): ControlState {
+    const h = handsAt(this.strokes, t);
     return { recordPos: clampPos(h.pos), fader: h.fader, touch: h.dir !== 0, jogTurns: h.pos * STROKE_TURNS };
   }
 
-  /** Which way the record is moving now: 1 push, -1 pull, 0 still. */
-  motion(): -1 | 0 | 1 {
-    return handsAt(this.strokes, this.now()).dir;
+  /** Start reporting (once the song clock runs). */
+  start(): void {
+    clearInterval(this.timer);
+    this.sent = null;
+    this.timer = window.setInterval(() => this.report(), TICK * 1000);
+  }
+
+  private report() {
+    const now = this.now();
+    const perfNow = performance.now();
+    let t = this.sent === null ? now - TICK : Math.max(this.sent, now - CATCH_UP);
+    for (t += TICK; t <= now; t += TICK) {
+      this.onChange?.(this.stateAt(t), perfNow - (now - t) * 1000);
+      this.sent = t;
+    }
   }
 
   /** It always starts at the cue (position 0). */
   recenter(): void {}
 
-  dispose(): void {}
+  dispose(): void {
+    clearInterval(this.timer);
+    this.onChange = null;
+  }
 }

@@ -12,13 +12,13 @@ describe('AutoInput (the virtual player)', () => {
   it('rests at the cue before the first stroke', () => {
     t = -1;
     expect(travel(hands.state())).toBe(0);
-    expect(hands.motion()).toBe(0);
+    expect(hands.state().touch).toBe(false);
   });
 
   it('pushes with the fader open, then pulls with it closed', () => {
     t = 0.25;
     expect(hands.state().fader).toBe(1);
-    expect(hands.motion()).toBe(1);
+    expect(hands.state().touch).toBe(true);
     t = 0.5;
     expect(travel(hands.state())).toBeCloseTo(1);
     expect(hands.state().fader).toBe(0);
