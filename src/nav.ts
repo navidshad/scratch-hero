@@ -56,7 +56,7 @@ export function initNav(): void {
     drawer.innerHTML = `
       <div class="nav-head">
         <button class="icon-btn menu-btn" data-menu-close aria-label="Close menu" aria-expanded="true">${MENU_ICON}</button>
-        <a class="brand" href="#/connect">${LOGO}<span>SCRATCH LAB</span></a>
+        <a class="brand" href="#/connect">${LOGO}<span>SCRATCH HERO</span></a>
       </div>
       <ul class="nav-pages">
         ${PAGES.map(

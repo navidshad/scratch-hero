@@ -27,7 +27,7 @@ export const menuButton = () =>
   `<button class="icon-btn menu-btn" data-menu-open aria-label="Open menu" aria-haspopup="dialog" aria-controls="nav-drawer" aria-expanded="false">${MENU_ICON}</button>`;
 
 export const topbar = (meta: string) =>
-  `<header class="topbar"><div class="topbar-l">${menuButton()}<a class="brand" href="#/connect">${LOGO}<span>SCRATCH LAB</span></a></div><span class="meta">${meta}</span></header>`;
+  `<header class="topbar"><div class="topbar-l">${menuButton()}<a class="brand" href="#/connect">${LOGO}<span>SCRATCH HERO</span></a></div><span class="meta">${meta}</span></header>`;
 
 export const go = (hash: string) => {
   location.hash = hash;
