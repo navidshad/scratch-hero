@@ -22,7 +22,7 @@ const BPM_MAX = 140;
 const STAFF_BARS = 2;
 
 const PLAY_ICON = `<svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 3l12 7-12 7z" fill="#06202e"/></svg>`;
-const STOP_ICON = `<svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><rect x="4" y="4" width="12" height="12" rx="2" fill="#06202e"/></svg>`;
+const PAUSE_ICON = `<svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><rect x="4" y="3" width="4" height="14" rx="1.5" fill="#06202e"/><rect x="12" y="3" width="4" height="14" rx="1.5" fill="#06202e"/></svg>`;
 
 const fmtTime = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
@@ -63,6 +63,15 @@ export const practiceScreen: Screen = (root, param) => {
           <span class="big" id="msg-big">Press play</span>
           <span class="small" id="msg-small"></span>
         </div>
+        <div class="pause-menu hidden" id="pause-menu" role="dialog" aria-labelledby="pause-title">
+          <span class="big" id="pause-title">Paused</span>
+          <span class="small" id="pause-info"></span>
+          <div class="pause-actions">
+            <button class="btn primary" id="resume">Resume</button>
+            <button class="btn" id="restart">Restart</button>
+            <button class="btn" id="finish">Finish &amp; see score</button>
+          </div>
+        </div>
       </div>
 
       <div class="controls-view">
@@ -93,7 +102,7 @@ export const practiceScreen: Screen = (root, param) => {
           <button id="faster" aria-label="Faster">+</button>
         </div>
       </div>
-      <p class="kbd-help hidden" id="kbd-help">Drag in the lane or hold <kbd>←</kbd> <kbd>→</kbd> to move the record · hold <kbd>Space</kbd> to open the fader · <kbd>Enter</kbd> play / stop</p>
+      <p class="kbd-help hidden" id="kbd-help">Drag in the lane or hold <kbd>←</kbd> <kbd>→</kbd> to move the record · hold <kbd>Space</kbd> to open the fader · <kbd>Enter</kbd> play / pause</p>
     </main>`;
 
   const $ = <T extends HTMLElement>(id: string) => root.querySelector<T>('#' + id)!;
@@ -110,7 +119,15 @@ export const practiceScreen: Screen = (root, param) => {
   let loopsBuilt = 0;
   let scorer: Scorer | null = null;
   let ghost: Ghost | null = null;
+  /** A run is on (playing or paused). */
   let running = false;
+  let paused = false;
+  /** Song time where the run was paused. */
+  let pausedAt = 0;
+  /** After a resume: the song carries on from here, after a count-in. Until then the lane holds still and input is ignored. */
+  let holdUntil = -Infinity;
+  /** The first sample after a resume restarts move reading (see Scorer.resync). */
+  let needResync = false;
   let audioOn = false;
   let raf = 0;
 
@@ -185,11 +202,16 @@ export const practiceScreen: Screen = (root, param) => {
     $<HTMLButtonElement>('faster').disabled = running || settings.bpm >= BPM_MAX;
     $<HTMLSelectElement>('exercise').disabled = running;
     $<HTMLSelectElement>('groove').disabled = running;
-    $('play').innerHTML = running ? STOP_ICON : PLAY_ICON;
-    $('play').setAttribute('aria-label', running ? 'Stop and see score' : 'Play');
+    const playing = running && !paused;
+    $('play').innerHTML = playing ? PAUSE_ICON : PLAY_ICON;
+    $('play').setAttribute('aria-label', playing ? 'Pause' : paused ? 'Resume' : 'Play');
     $('lane-msg').classList.toggle('hidden', running);
+    $('pause-menu').classList.toggle('hidden', !paused);
+    if (paused) {
+      $('pause-info').textContent = `${fmtTime(Math.max(0, pausedAt))} played · ${$('acc').textContent} so far. Resume counts you in again.`;
+    }
     if (!running) {
-      $('msg-small').textContent = `${t.tip} It loops until you press stop.`;
+      $('msg-small').textContent = `${t.tip} It loops until you pause and finish.`;
       $('time').textContent = '0:00';
       $('loops').textContent = '';
     }
@@ -219,9 +241,14 @@ export const practiceScreen: Screen = (root, param) => {
   const travel = (s: ControlState) => s.jogTurns / STROKE_TURNS;
 
   function record(t: number, pos: number, fader: number) {
+    if (paused || t < holdUntil) return;
     const sample = { t: t - settings.latencyMs / 1000, pos, fader };
     recorder.push(sample);
-    scorer!.feed(recorder.samples[recorder.samples.length - 1]);
+    const last = recorder.samples[recorder.samples.length - 1];
+    if (needResync) {
+      scorer!.resync(last);
+      needResync = false;
+    } else scorer!.feed(last);
   }
 
   async function start() {
@@ -244,13 +271,37 @@ export const practiceScreen: Screen = (root, param) => {
     renderStatic();
   }
 
+  /** Pause: time, music and scoring all freeze. The pause menu offers resume, restart or finish. */
+  async function pause() {
+    if (!running || paused) return;
+    paused = true;
+    pausedAt = clock.now();
+    await eng.pauseBeat();
+    renderStatic();
+    $('resume').focus();
+  }
+
+  /** Carry on from where it paused, after a count-in (the lane holds still meanwhile). */
+  async function resume() {
+    if (!paused) return;
+    paused = false;
+    const at = Math.max(0, pausedAt); // paused during the first count-in: start from the top
+    holdUntil = at;
+    needResync = true;
+    renderStatic();
+    await eng.resumeBeat(clock, settings.bpm, grooveById(settings.groove), at, COUNT_IN_BEATS);
+  }
+
   /** Stop the music. With `score`, show the results of what was played. */
   function stop(score: boolean) {
-    const now = clock.now();
+    const now = paused ? pausedAt : clock.now();
     const summary = scorer!.summary();
     running = false;
+    paused = false;
+    holdUntil = -Infinity;
     clock.stop();
     eng.stopBeat();
+    void eng.resume(); // in case it stopped while paused (the context is suspended)
     rebuild();
     $('acc').textContent = '–';
     $('combo').textContent = '';
@@ -268,11 +319,19 @@ export const practiceScreen: Screen = (root, param) => {
     let countIn: number | null = null;
 
     if (running) {
-      now = clock.now();
-      addLoops(now);
-      record(now, travel(st), st.fader);
-      scorer!.update(now);
-      if (now < 0) countIn = Math.ceil(-now / beatSec());
+      const real = clock.now();
+      if (paused) now = pausedAt;
+      else if (real < holdUntil) {
+        // Resuming: hold the picture still and count in.
+        now = holdUntil;
+        countIn = Math.ceil((holdUntil - real) / beatSec());
+      } else {
+        now = real;
+        addLoops(now);
+        record(now, travel(st), st.fader);
+        scorer!.update(now);
+        if (now < 0) countIn = Math.ceil(-now / beatSec());
+      }
       const sum = scorer!.summary();
       $('acc').textContent = sum.total ? `${Math.round(sum.accuracy)}%` : '–';
       $('combo').textContent = scorer!.combo > 1 ? `×${scorer!.combo}` : '';
@@ -316,7 +375,15 @@ export const practiceScreen: Screen = (root, param) => {
     if (!$('details').contains(e.target as Node)) showDetails(false);
   };
   document.addEventListener('click', onDocClick);
-  $('play').addEventListener('click', () => (running ? stop(true) : start()));
+  /** The main button and Enter: play, pause, or resume. */
+  const toggle = () => (!running ? start() : paused ? resume() : pause());
+  $('play').addEventListener('click', toggle);
+  $('resume').addEventListener('click', resume);
+  $('restart').addEventListener('click', () => {
+    stop(false);
+    start();
+  });
+  $('finish').addEventListener('click', () => stop(true));
   $<HTMLSelectElement>('exercise').addEventListener('change', (e) => {
     exercise = exerciseById((e.target as HTMLSelectElement).value);
     settings = saveSettings({ exerciseId: exercise.id });
@@ -336,10 +403,12 @@ export const practiceScreen: Screen = (root, param) => {
   $('faster').addEventListener('click', () => bump(5));
   const onKey = (e: KeyboardEvent) => {
     if ((e.target as HTMLElement).tagName === 'SELECT') return;
-    if (e.code === 'Enter' && !e.repeat) running ? stop(true) : start();
+    // A focused button handles its own Enter.
+    if (e.code === 'Enter' && !e.repeat && (e.target as HTMLElement).tagName !== 'BUTTON') toggle();
     if (e.code === 'Escape') {
       if (!$('details').classList.contains('hidden')) showDetails(false);
-      else if (running) stop(false);
+      else if (paused) resume();
+      else if (running) pause();
     }
   };
   window.addEventListener('keydown', onKey);

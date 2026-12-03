@@ -36,7 +36,7 @@ Style: dark background `#0b0d12`, lane `#0f121a`, record line blue `#38bdf8`, fa
 
 ## Lessons, scratches and rhythms
 
-The **Lessons** screen lists every scratch type with its rhythm exercises (`src/music/catalog.ts`). Each exercise is a short loop of 1–2 bars that repeats with music **until you press stop**; then you see your score.
+The **Lessons** screen lists every scratch type with its rhythm exercises (`src/music/catalog.ts`). Each exercise is a short loop of 1–2 bars that repeats with music **until you stop it**. Pause (the play button, `Enter` or `Esc`) freezes the music and opens a menu: **Resume** (from the same spot, after a count-in), **Restart**, or **Finish & see score**.
 
 On the practice screen the rhythm is shown twice, in sync:
 
@@ -90,7 +90,7 @@ npm test         # unit tests (patterns, MIDI decoding, scoring)
 npm run build    # static site in dist/
 ```
 
-Keyboard mode: drag in the lane or hold `←` `→` to move the record, hold `Space` to open the fader, `Enter` to play / stop and see the score, `Esc` to stop without a score.
+Keyboard mode: drag in the lane or hold `←` `→` to move the record, hold `Space` to open the fader, `Enter` to play / pause / resume, `Esc` to pause or resume. Finish a run from the pause menu to see the score.
 
 Deploy: push to `main`. The workflow in `.github/workflows/pages.yml` builds and publishes to GitHub Pages (set **Settings → Pages → Source** to *GitHub Actions* once).
 

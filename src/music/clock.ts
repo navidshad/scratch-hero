@@ -19,6 +19,12 @@ export class Clock {
     this.running = false;
   }
 
+  /** After a pause: carry on so that song time `at` comes `leadIn` seconds from now. */
+  resumeAt(at: number, leadIn: number): void {
+    this.t0 = this.ctx.currentTime + leadIn - at;
+    this.running = true;
+  }
+
   /** Audio-context time of a song time (for scheduling sounds). */
   toCtx(songT: number): number {
     return this.t0 + songT;

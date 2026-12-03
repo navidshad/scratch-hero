@@ -5,6 +5,9 @@ import type { Groove } from './grooves';
  * All sound: the metronome (kick + hat) and the scratch voice, a looping
  * "ahh" sample whose speed follows the record and volume follows the fader.
  */
+
+/** Volume of the backing music bus. */
+const MUSIC_LEVEL = 0.8;
 export class AudioEngine {
   readonly ctx: AudioContext;
   private master: GainNode;
@@ -208,7 +211,7 @@ export class AudioEngine {
 
   private makeMusicBus() {
     const g = this.ctx.createGain();
-    g.gain.value = 0.8;
+    g.gain.value = MUSIC_LEVEL;
     g.connect(this.master);
     return g;
   }
@@ -221,8 +224,47 @@ export class AudioEngine {
   startBeat(clock: Clock, bpm: number, countInBeats: number, groove: Groove): void {
     this.stopBeat();
     this.music ??= this.makeMusicBus();
-    const step = 60 / bpm / 4;
+    this.music.gain.cancelScheduledValues(this.ctx.currentTime);
+    this.music.gain.setValueAtTime(MUSIC_LEVEL, this.ctx.currentTime);
     this.nextStep = -countInBeats * 4;
+    this.runBeat(clock, 60 / bpm / 4, groove);
+  }
+
+  /**
+   * Pause: freeze all sound and time. Suspending the AudioContext stops its
+   * clock, so the song clock (built on it) stops at the same instant too.
+   */
+  async pauseBeat(): Promise<void> {
+    this.stopBeat();
+    if (this.music) {
+      // Steps already queued (up to 120 ms ahead) would sound on resume, out
+      // of place: keep the music silent until the song carries on.
+      this.music.gain.cancelScheduledValues(this.ctx.currentTime);
+      this.music.gain.setValueAtTime(0, this.ctx.currentTime);
+    }
+    await this.ctx.suspend();
+  }
+
+  /**
+   * Resume after pauseBeat(): the song clock is set so that song time `at`
+   * comes after `leadBeats` beats of count-in clicks, then the groove carries
+   * on from there.
+   */
+  async resumeBeat(clock: Clock, bpm: number, groove: Groove, at: number, leadBeats: number): Promise<void> {
+    await this.ctx.resume();
+    const beat = 60 / bpm;
+    const step = beat / 4;
+    // Only now: currentTime moves again once the context runs.
+    clock.resumeAt(at, leadBeats * beat);
+    for (let k = 0; k < leadBeats; k++) this.click(clock.toCtx(at - (leadBeats - k) * beat), k === 0);
+    this.music ??= this.makeMusicBus();
+    this.music.gain.setValueAtTime(MUSIC_LEVEL, clock.toCtx(at) - 0.005);
+    this.nextStep = Math.ceil(at / step - 1e-6);
+    this.runBeat(clock, step, groove);
+  }
+
+  private runBeat(clock: Clock, step: number, groove: Groove) {
+    clearInterval(this.timer);
     const tick = () => {
       while (this.nextStep * step < clock.now() + 0.12) {
         const n = this.nextStep++;

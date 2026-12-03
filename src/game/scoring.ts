@@ -136,6 +136,20 @@ export class Scorer {
     }
   }
 
+  /**
+   * Start reading moves afresh from this sample (after a pause): where the
+   * record is now becomes the resting point, so whatever the hand did while
+   * paused is not taken as a move.
+   */
+  resync(s: Sample): void {
+    this.endMove(s.t);
+    this.dir = 0;
+    this.ext = this.lastPos = this.restRef = s.pos;
+    this.extT = this.lastMoveT = s.t;
+    this.leaveT = null;
+    this.started = true;
+  }
+
   /** Feed every new sample, in time order. */
   feed(s: Sample): void {
     if (!this.started) {

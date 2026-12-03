@@ -139,4 +139,25 @@ describe('Scorer', () => {
       expect(sc.results.map((r) => r.judgement)).not.toContain('miss');
     });
   });
+
+  it('after a pause, where the record ended up is not a move (resync)', () => {
+    const strokes = buildStrokes('F.B.', 1, 60); // push at 0, pull at 0.5, ...
+    const samples: Sample[] = [];
+    const sc = new Scorer(strokes, samples);
+    const feed = (t: number, pos: number) => {
+      const s = { t, pos, fader: 1 };
+      samples.push(s);
+      sc.feed(s);
+    };
+    feed(-0.2, 0);
+    // Paused; the hand turned the jog a lot meanwhile. The first sample after
+    // resuming lands right on the push note's time.
+    const s = { t: 0, pos: 2, fader: 1 };
+    samples.push(s);
+    sc.resync(s);
+    for (let t = 0.004; t < 0.4; t += 0.004) feed(t, 2);
+    sc.update(0.45);
+    expect(sc.results[0].judgement).toBe('miss');
+    expect(sc.results[0].deltaMs).toBeNull();
+  });
 });
