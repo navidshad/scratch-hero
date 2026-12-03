@@ -9,14 +9,14 @@ const HIT_Y = 350;
 export const PX_PER_BEAT = 120;
 
 /**
- * Notes fall one after another in a single column: blue = push (→),
- * purple = pull (←). The column rides on the jog: it follows the head of
- * your trail, so the note always lands on your hand. How far you turn is up
- * to you; a note is hit when you move its way as it reaches the line.
+ * Notes fall in two columns: pulls (←) on the left, pushes (→) on the right.
+ * How far you turn the jog is up to you. Only the timing and direction of
+ * each move count, so the notes show when to move and which way, not how far.
  */
 const CENTER_X = 360;
-/** How fast the column catches up with the jog (share of the gap per frame). */
-const COL_FOLLOW = 0.3;
+const PULL_X = 250;
+const PUSH_X = 470;
+const colX = (dir: 1 | -1) => (dir === 1 ? PUSH_X : PULL_X);
 const GEM_W = 76;
 const GEM_H = 24;
 
@@ -75,8 +75,6 @@ interface Particle {
 interface Hit {
   judgement: Judgement;
   at: number;
-  /** Where the column was when it was hit (the pop stays there). */
-  x: number;
 }
 
 const inkWidth = (fader: number) => 2 + 5 * fader;
@@ -90,9 +88,7 @@ export class Lane {
   motion: 0 | 1 | -1 = 0;
   private hits = new Map<number, Hit>();
   private particles: Particle[] = [];
-  private popup: { text: string; color: string; at: number } | null = null;
-  /** x of the note column; it follows the jog. */
-  private colX = CENTER_X;
+  private popup: { text: string; color: string; x: number; at: number } | null = null;
 
   constructor(private canvas: HTMLCanvasElement) {
     this.ctx = canvas.getContext('2d')!;
@@ -116,7 +112,6 @@ export class Lane {
     this.particles = [];
     this.popup = null;
     this.motion = 0;
-    this.colX = CENTER_X;
   }
 
   /** Seconds of song visible above (future) and below (past) the hit line. */
@@ -127,9 +122,9 @@ export class Lane {
 
   /** A stroke was judged at song time `at`: pop the note and throw confetti. */
   judged(index: number, stroke: Stroke, judgement: Judgement, at: number): void {
-    const x = this.colX;
-    this.hits.set(index, { judgement, at, x });
-    this.popup = { text: judgement.toUpperCase(), color: judgeColor(judgement), at };
+    const x = colX(stroke.dir);
+    this.hits.set(index, { judgement, at });
+    this.popup = { text: judgement.toUpperCase(), color: judgeColor(judgement), x, at };
     if (judgement === 'miss') return;
     const n = judgement === 'perfect' ? 22 : 10;
     for (let i = 0; i < n; i++) {
@@ -142,7 +137,7 @@ export class Lane {
         vy: Math.sin(a) * v,
         spin: (Math.random() - 0.5) * 20,
         size: 4 + Math.random() * 4,
-        color: judgement === 'perfect' ? CONFETTI[i % CONFETTI.length] : stroke.dir === 1 ? C.push : C.pull,
+        color: judgement === 'perfect' ? CONFETTI[i % CONFETTI.length] : C.amber,
         at,
       });
     }
@@ -173,16 +168,15 @@ export class Lane {
     const tBottom = f.now - (H - HIT_Y) / pps;
     const beat = 60 / f.bpm;
     this.syncTrail(f.samples);
-    const headX = this.trailX.length ? this.trailX[this.trailX.length - 1] : CENTER_X;
-    this.colX += (headX - this.colX) * COL_FOLLOW;
-    const cx = this.colX;
 
     g.fillStyle = C.lane;
     g.fillRect(0, 0, W, H);
 
-    // the note column, riding on the jog
-    g.fillStyle = 'rgba(233,236,244,.035)';
-    g.fillRect(cx - GEM_W / 2 - 6, 0, GEM_W + 12, H);
+    // column guides
+    for (const dir of [-1, 1] as const) {
+      g.fillStyle = dir === 1 ? 'rgba(56,189,248,.04)' : 'rgba(167,139,250,.04)';
+      g.fillRect(colX(dir) - GEM_W / 2 - 6, 0, GEM_W + 12, H);
+    }
 
     // beat grid + numbers
     g.font = '700 14px "Space Grotesk", sans-serif';
@@ -199,26 +193,27 @@ export class Lane {
       g.fillText(String((((b % 4) + 4) % 4) + 1), 20, y);
     }
 
-    // legend at the bottom
+    // column labels at the bottom
     g.font = '700 13px "Space Grotesk", sans-serif';
-    g.textAlign = 'right';
+    g.textAlign = 'center';
     g.fillStyle = C.pull;
-    g.fillText('← PULL', W - 110, H - 16);
+    g.fillText('← PULL', PULL_X, H - 16);
     g.fillStyle = C.push;
-    g.fillText('PUSH →', W - 20, H - 16);
+    g.fillText('PUSH →', PUSH_X, H - 16);
     g.textAlign = 'start';
 
-    // the target box on the hit line: lit in the colour of the way you're moving
-    {
-      const col = this.motion === 1 ? C.push : this.motion === -1 ? C.pull : C.white;
+    // receptors on the hit line; the one you're moving toward lights up
+    for (const dir of [-1, 1] as const) {
+      const lit = this.motion === dir;
+      const col = dir === 1 ? C.push : C.pull;
       g.lineWidth = 2;
       g.strokeStyle = col;
-      g.globalAlpha = this.motion ? 0.95 : 0.35;
-      if (this.motion) {
+      g.globalAlpha = lit ? 0.9 : 0.3;
+      if (lit) {
         g.shadowColor = col;
         g.shadowBlur = 16;
       }
-      roundRect(g, cx - GEM_W / 2, HIT_Y - GEM_H / 2, GEM_W, GEM_H, 8);
+      roundRect(g, colX(dir) - GEM_W / 2, HIT_Y - GEM_H / 2, GEM_W, GEM_H, 8);
       g.stroke();
       g.shadowBlur = 0;
       g.globalAlpha = 1;
@@ -229,7 +224,7 @@ export class Lane {
       if (st.t1 < tBottom || st.t0 > tTop) return;
       const hit = this.hits.get(i);
       const j = f.results[i]?.judgement ?? null;
-      const x = cx;
+      const x = colX(st.dir);
       const col = st.dir === 1 ? C.push : C.pull;
       const y0 = yOf(st.t0);
 
@@ -240,18 +235,17 @@ export class Lane {
         const k = age / POP_SEC;
         g.globalAlpha = 1 - k;
         g.save();
-        const px = hit?.x ?? x;
-        g.translate(px, HIT_Y);
+        g.translate(x, HIT_Y);
         g.scale(1 + k * 0.8, 1 + k * 0.8);
-        g.fillStyle = j === 'perfect' ? C.green : col;
+        g.fillStyle = judgeColor(j);
         roundRect(g, -GEM_W / 2, -GEM_H / 2, GEM_W, GEM_H, 8);
         g.fill();
         g.restore();
         // ring
-        g.strokeStyle = j === 'perfect' ? C.green : col;
+        g.strokeStyle = judgeColor(j);
         g.lineWidth = 3 * (1 - k);
         g.beginPath();
-        g.ellipse(px, HIT_Y, GEM_W / 2 + k * 40, GEM_H / 2 + k * 40, 0, 0, Math.PI * 2);
+        g.ellipse(x, HIT_Y, GEM_W / 2 + k * 40, GEM_H / 2 + k * 40, 0, 0, Math.PI * 2);
         g.stroke();
         g.globalAlpha = 1;
         return;
@@ -323,6 +317,7 @@ export class Lane {
     g.fillRect(48, HIT_Y - 1, W - 48, 2);
 
     // jog dot (head of the trail)
+    const headX = tx.length ? tx[tx.length - 1] : CENTER_X;
     const headCol = this.motion === 1 ? C.push : this.motion === -1 ? C.pull : C.white;
     g.shadowColor = headCol;
     g.shadowBlur = 18;
@@ -356,7 +351,7 @@ export class Lane {
         g.font = '700 20px "Space Grotesk", sans-serif';
         g.textAlign = 'center';
         g.fillStyle = this.popup.color;
-        g.fillText(this.popup.text, cx, HIT_Y - 40 - age * 30);
+        g.fillText(this.popup.text, this.popup.x, HIT_Y - 40 - age * 30);
         g.textAlign = 'start';
         g.globalAlpha = 1;
       }
