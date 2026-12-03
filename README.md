@@ -1,120 +1,152 @@
 # Scratch Trainer
 
-Practice DJ scratching like Guitar Hero, in your browser.
+**Practice DJ scratching like a rhythm game, in your browser.**
 
-Connect a DJ controller. Notes fall down the screen in two columns, pull and push. You scratch along with the jog wheel and the crossfader, and your jog's trail is drawn under them so you can see if you are right.
+Plug in a DJ controller (or use the keyboard). Notes fall in two columns, pull and push. You scratch along with the jog wheel and the crossfader, and your hand's trail is drawn under the notes, so you see right away if you are on time and going the right way.
 
-> Open source. Planned to run on GitHub Pages so anyone can use it.
+**[▶ Open the app](https://navidshad.github.io/scratch-hero/)** · Chrome or Edge on a computer · free and open source
 
-## Design
+![Practice screen: a Chirp-and-baby exercise mid-run, with the rhythm staff on top, push and pull notes falling in the lane, the jog trail under the hit line, and the Session panel on the right](docs/screenshots/practice.png)
 
-UI design (Claude Design canvas, 3 screens: Connect, Practice, Results):
-**https://claude.ai/artifact/6XfaWDdTDEgZQYZ3spxKgH**
+## Contents
 
-Simple rhythm reference page (each scratch on a 16-step grid, with sound):
-**https://claude.ai/artifact/BDBN4YQy14ZHBABwCUH9Lk**
+- [Features](#features)
+- [Getting started](#getting-started)
+- [How to play](#how-to-play)
+- [Lessons](#lessons)
+- [How it works](#how-it-works)
+- [Development](#development)
+- [Contributing](#contributing)
+- [License](#license)
 
-Claude Code: read these links for the layout, colors and screen flow before building the UI.
+## Features
 
-### The core idea: when and which way, not how far
+- **Real controller input** over Web MIDI: jog wheel (direction, speed, touch), crossfader and Play buttons. A one-time "learn" step works with any controller; known models are set up for you.
+- **Keyboard and mouse mode** for people without a controller.
+- **12 scratches in 3 levels**, each with short rhythm exercises from quarter notes to triplets.
+- **Two views in sync**: a one-line rhythm staff you can count out loud, and a falling lane with your jog trail.
+- **Fair scoring**: timing and direction count, not how far you turn the record.
+- **Listen first**: a virtual player plays any exercise so you hear and see how it should go.
+- **Backing music** that follows your tempo: recorded drum loops, a synth groove, or a metronome.
+- **No backend, no account.** A static site; your settings stay in your browser.
 
-How far you turn the jog is **your choice**: a short note needs only a small move. What counts is **when** each move starts and **which way** it goes (a turn-around or a stop-and-go is a new note).
+## Getting started
 
-- **Notes** fall in two columns: `← PULL` on the left, `PUSH →` on the right. A solid note = fader open, a dashed outline = fader closed. The thin tail shows how long the move lasts.
-- **Your trail** (the jog's footprint) swings toward the column you move to, then drifts back to the middle when the record stops. Its **ink** follows the fader: open = bold, closed = faint.
-- A note is judged by **what your hand does nearest to it**: the move you are in the middle of when it reaches the **white hit line** (starting a bit early is fine), or else the move that starts nearest it, within ±180 ms. If that move goes the note's way, it's a hit and pops with confetti. If it goes the other way (a push where a pull is due), the note is missed: **WRONG WAY**. Other misses turn red and fall through.
+1. Open the app in **Chrome or Edge** on a computer (Web MIDI does not work in Safari or on phones).
+2. Plug in your controller and click **Allow MIDI access**.
+3. Teach the app your controls: move the crossfader, turn the jog wheel, touch the platter, press Play on each deck. The map is saved for next time.
+4. Pick a lesson and press **Play**, or **Listen** to hear it first.
 
-Example, **Chirp**: a solid push note (fader open), then a dashed pull note (fader closed).
+No controller? Choose **Use keyboard instead** on the first screen.
 
-### Screens
+## How to play
 
-1. **Connect**: find the controller, then "learn" the controls (move the fader, spin the jog, touch the platter, press Play on each deck). Keyboard mode for people without a controller.
-2. **Practice**: the lane in the middle and one bar under it: play, time, the jog and fader as they move, and the session button. Tempo, run length, backing music and timing offset sit in a **Session** card: pinned top right on wide screens, a drawer from the right on smaller ones (the sliders button, or the `85 BPM · Boom bap` chip).
-3. **Results**: accuracy, timing (early / late), and one or two tips.
+### The idea: when and which way, not how far
 
-Style: dark background `#0b0d12`, lane `#0f121a`, record line blue `#38bdf8`, fader amber `#fbbf24`, good green `#34d399`. Fonts: Space Grotesk (titles, numbers), Inter (text).
+How far you turn the jog is up to you: a short note needs only a small move. What counts is **when** each move starts and **which way** it goes. A turn-around, or moving again after a stop, starts a new note.
 
-## Lessons, scratches and rhythms
-
-The **Lessons** screen lists every scratch type with its rhythm exercises (`src/music/catalog.ts`). Each exercise is a short loop of 1–2 bars that repeats with music **until you stop it**, or for a set time (1, 2 or 5 min) after which the score comes up. During a run, a small panel in the lane's top-right corner shows your accuracy and combo, and the time left on a ring in a timed run. Pause (the play button, `Enter`, `Esc`, or **Play on either deck** of the controller) freezes the music and opens a menu: **Resume** (from the same spot, after a count-in), **Restart**, or **Finish & see score**.
-
-On the practice screen the rhythm is shown twice, in sync:
-
-- **Top: one-line rhythm staff.** Notes and rests (quarters, eighths, sixteenths, triplets), `→` push / `←` pull under each note, notes in `( )` = fader closed, and the count (`1 e & a`) to say out loud. A playhead moves along it, the current note turns blue, then green / amber / red once judged. A dashed **ghost cursor** shows where your hands are in the rhythm: ahead of the playhead when you rush, waiting behind it when you're late, red after a move the wrong way.
-- **Below: the lane.** The same notes fall in the pull / push columns, with your jog trail.
-
-Scratch levels follow the usual order of public turntablism courses: record-only scratches (Baby, Drag, Tear, Scribble), then scratches the fader shapes (Forward, Backward, Stab, Chirp), then fader clicks (Transformer, Flare, Orbit, Crab: listed, but not scored yet). Scratch definitions follow Wikipedia ([Scratching](https://en.wikipedia.org/wiki/Scratching), [Turntablism](https://en.wikipedia.org/wiki/Turntablism)). Rhythms go in plain music-teaching order: quarters, eighths, rests and off-beats, sixteenths, triplets.
-
-### Step code
-
-One char = one step. A bar has 16 steps (16th notes) or 12 steps (triplets). Spaces are ignored.
-
-| Char | Meaning |
+| On screen | Meaning |
 |---|---|
-| `F` / `B` | push / pull with sound (fader open) |
-| `f` / `b` | push / pull with the fader closed |
-| `.` | hold: the note or rest before goes on |
-| `-` | rest: the record stops |
+| `← PULL` / `PUSH →` columns | Which way to move the record |
+| Solid note | Fader open (you hear it) |
+| Dashed note | Fader closed (silent move) |
+| Thin tail | How long the move lasts |
+| White hit line | Where the note is judged |
+| Your trail | Swings toward the column you move to; bold when the fader is open, faint when closed |
 
-Example, Baby in eighths: `F.B. F.B. F.B. F.B.` · Forward on the beat: `Fb.. Fb.. Fb.. Fb..` · Triplet tear: `FBB FBB FBB FBB`.
+A note is judged by **what your hand does nearest to it**: the move you are in when it reaches the hit line (starting a bit early is fine), or else the move that starts nearest to it, within ±180 ms. The right way is a hit; the other way is a miss marked **WRONG WAY**.
 
-### Music
+### Controls
 
-The backing tracks (Boom bap, Funky breaks, Lo-fi, Half-time, or a plain metronome) are synthesized live with Web Audio (`src/audio/grooves.ts`). There are no audio files, so there is nothing to license, and they follow the practice BPM.
+| Action | Controller | Keyboard / mouse |
+|---|---|---|
+| Move the record | Jog wheel | Hold `←` / `→`, or drag in the lane |
+| Open the fader | Crossfader | Hold `Space` |
+| Play / pause / resume | Play on either deck | `Enter` (also `Esc` to pause or resume) |
 
-## How it works (plan)
+Pausing opens a menu: **Resume** (after a count-in), **Restart**, **Listen**, or **Finish & see score**. The ⓘ button next to the exercise name shows its notes and your controls.
 
-- **Input**: [Web MIDI API](https://developer.mozilla.org/en-US/docs/Web/API/Web_MIDI_API). Read jog wheel (direction, speed, touch) and crossfader position.
-- **Mapping**: every controller sends different MIDI messages, so the app has a "learn" step and saves the map in `localStorage`.
-- **Sound**: Web Audio. Play a sample forward/backward at the jog speed, volume from the fader.
-- **Scoring**: find where each move starts (a turn-around, or moving again after a stop) and compare it with the note in time (ms early/late) and direction (the move under way when the note arrives, or else the nearest one, decides; the wrong way is a miss); then check the fader (ink) during the move. The size of the move does not count.
-- **No backend.** Static site, deploy to GitHub Pages.
+### Session settings
 
-### Browser support
+The **Session** card (top right on wide screens, a drawer on smaller ones) sets the tempo, run length (endless, or 1, 2 or 5 min), backing music, jog sound (or your own recorded voice), and a timing offset for your setup's latency.
 
-Web MIDI works in **Chrome and Edge on desktop**. Not in Safari or on iPhone. Keyboard mode should work everywhere.
+## Lessons
 
-## MVP
+![Lessons screen: the Baby scratch with its rhythm exercises, each shown as a one-line staff with push and pull arrows and the count](docs/screenshots/lessons.png)
 
-1. Connect + learn controls (and keyboard mode).
-2. Practice lane with 3 scratches: Baby, Forward, Chirp.
-3. Score by timing.
-4. Deploy to GitHub Pages.
+Each exercise is a loop of 1–2 bars that repeats with music until you stop, or for a set time after which your score comes up. During a run, a small panel in the lane shows your accuracy and combo.
 
-## Run locally
+| Level | Scratches |
+|---|---|
+| 1 · The record hand | Baby, Drag, Tear, Scribble |
+| 2 · The fader shapes the sound | Forward, Backward, Stab, Chirp |
+| 3 · Fader clicks | Transformer, Flare, Orbit, Crab (listed, not scored yet) |
+
+Rhythms follow plain music-teaching order: quarters, eighths, rests and off-beats, sixteenths, triplets. Scratch definitions follow Wikipedia ([Scratching](https://en.wikipedia.org/wiki/Scratching), [Turntablism](https://en.wikipedia.org/wiki/Turntablism)).
+
+**The rhythm staff** shows notes and rests, `→` push / `←` pull under each note, notes in `( )` for a closed fader, and the count (`1 e & a`). A playhead moves along it. A dashed **ghost cursor** shows where your hands are in the rhythm: ahead when you rush, behind when you drag, red after a wrong-way move.
+
+## How it works
+
+| Part | How |
+|---|---|
+| **Input** | [Web MIDI API](https://developer.mozilla.org/en-US/docs/Web/API/Web_MIDI_API) reads the jog wheel and crossfader. Each controller sends different messages, so a "learn" step builds a map, saved in `localStorage`. |
+| **Sound** | Web Audio. The jog plays a voice sample forward or backward at the jog's speed; the fader sets the volume. |
+| **Music** | Recorded drum loops (CC0, from Freesound; see [`src/audio/loops/CREDITS.md`](src/audio/loops/CREDITS.md)), sped up or slowed down to your tempo, plus a synth groove and a metronome. |
+| **Scoring** | Finds where each move starts, matches it to the nearest note, and judges timing (ms early or late) and direction, then checks the fader during the move. The size of the move does not count. |
+
+## Development
 
 ```bash
 npm install
 npm run dev      # http://localhost:5173
-npm test         # unit tests (patterns, MIDI decoding, scoring)
+npm test         # unit tests
 npm run build    # static site in dist/
 ```
 
-The ⓘ button next to the exercise name shows the exercise's notes and the controls for your input. Keyboard mode: drag in the lane or hold `←` `→` to move the record, hold `Space` to open the fader, `Enter` to play / pause / resume, `Esc` to pause or resume. Finish a run from the pause menu to see the score.
-
-Deploy: push to `main`. The workflow in `.github/workflows/pages.yml` builds and publishes to GitHub Pages (set **Settings → Pages → Source** to *GitHub Actions* once).
+**Deploy:** push to `main`. [`.github/workflows/pages.yml`](.github/workflows/pages.yml) tests, builds and publishes to GitHub Pages (set **Settings → Pages → Source** to *GitHub Actions* once).
 
 ### Code map
 
 | Path | What it does |
 |---|---|
+| `src/screens/` | Connect, Lessons, Practice, Results, How-to |
+| `src/nav.ts` | App menu (slide-out drawer) |
 | `src/music/catalog.ts` | Scratch types and exercises |
 | `src/music/patterns.ts` | Step code → target strokes, endless loops |
 | `src/music/notation.ts` | Step code → notes and rests for the staff |
-| `src/game/staff.ts` | Canvas drawing of the one-line rhythm staff |
-| `src/audio/grooves.ts` | Backing track patterns |
-| `src/input/` | MIDI + keyboard sources, controller "learn", sample recorder |
-| `src/game/scoring.ts` | Finds your push/pull onsets, matches them to targets, judges timing and fader |
-| `src/nav.ts` | App menu: slide-out drawer (Home, All lessons, Practice, every exercise). The ≡ button on every screen opens it; only the ≡ button or a click on the dimmed page closes it |
-| `src/game/ghost.ts` | Ghost cursor: where the player's hands are in the rhythm |
-| `src/game/lane.ts` | Canvas drawing of the falling lane: push / pull note columns, jog trail, hit effects |
-| `src/audio/engine.ts` | Metronome and scratch sound (Web Audio) |
-| `src/screens/` | Connect, Practice, Results |
+| `src/game/lane.ts` | Falling lane: note columns, jog trail, hit effects |
+| `src/game/staff.ts` | One-line rhythm staff |
+| `src/game/ghost.ts` | Ghost cursor: where your hands are in the rhythm |
+| `src/game/scoring.ts` | Finds push/pull onsets, matches them to notes, judges timing and fader |
+| `src/input/` | MIDI and keyboard input, controller "learn", presets, sample recorder |
+| `src/input/virtual/` | Virtual player used by Listen |
+| `src/audio/` | Scratch sound, voices, backing tracks |
+
+### Step code
+
+Exercises are written as step code in `src/music/catalog.ts`. One character is one step; a bar has 16 steps (16th notes) or 12 (triplets). Spaces are ignored.
+
+| Char | Meaning |
+|---|---|
+| `F` / `B` | Push / pull with sound (fader open) |
+| `f` / `b` | Push / pull with the fader closed |
+| `.` | Hold: the note or rest before goes on |
+| `-` | Rest: the record stops |
+
+Examples: Baby in eighths `F.B. F.B. F.B. F.B.` · Forward on the beat `Fb.. Fb.. Fb.. Fb..` · Triplet tear `FBB FBB FBB FBB`.
+
+### Design
+
+- UI design (Connect, Practice, Results): https://claude.ai/artifact/6XfaWDdTDEgZQYZ3spxKgH
+- Rhythm reference (each scratch on a 16-step grid, with sound): https://claude.ai/artifact/BDBN4YQy14ZHBABwCUH9Lk
+
+Style: background `#0b0d12`, lane `#0f121a`, record blue `#38bdf8`, fader amber `#fbbf24`, good green `#34d399`. Fonts: Space Grotesk (titles, numbers) and Inter (text).
 
 ## Contributing
 
-Issues and pull requests are welcome. Controller MIDI maps are a great first contribution: add yours so others can plug in and play.
+Issues and pull requests are welcome. **Controller presets are a great first contribution**: add yours to `src/input/presets.ts` so others can plug in and play.
 
 ## License
 
-MIT
+[MIT](LICENSE). Backing loops are CC0; see [`src/audio/loops/CREDITS.md`](src/audio/loops/CREDITS.md).
