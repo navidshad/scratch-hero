@@ -36,18 +36,6 @@ function cued(sr: number, sec: number, at: (t: number, i: number) => number): Fl
 const env = (t: number, sec: number, end = 0.65, attack = 0.006) =>
   Math.min(1, t / attack) * (1 - (1 - end) * Math.min(1, t / sec));
 
-/** A sung vowel: harmonics of f0 shaped by formants [freq, width, gain]. */
-function vowel(t: number, f0: number, formants: [number, number, number][]): number {
-  let v = 0;
-  for (let h = 1; h * f0 < 5000; h++) {
-    const fr = f0 * h;
-    let w = 0;
-    for (const [f, bw, g] of formants) w += g * Math.exp(-(((fr - f) / bw) ** 2));
-    v += w * Math.sin(2 * Math.PI * fr * t);
-  }
-  return v;
-}
-
 /** White noise through a band-pass (RBJ biquad), as a stateful per-sample filter. */
 function bandNoise(sr: number, freq: number, q: number) {
   const w = (2 * Math.PI * freq) / sr;
@@ -149,7 +137,6 @@ const AH: Key['f'] = [730, 1090, 2440, 3400, 4200];
 const AH_CLOSED: Key['f'] = [600, 1050, 2400, 3400, 4200];
 const EH: Key['f'] = [530, 1840, 2480, 3500, 4200];
 const R: Key['f'] = [420, 1150, 1600, 3200, 4100];
-const Y: Key['f'] = [280, 2250, 2900, 3500, 4200];
 
 /** Pitch that falls by `cents` over `sec` (scratch "ahh" samples fall ~330 cents). */
 const falling = (from: number, cents: number, sec: number) => (t: number) =>
@@ -179,25 +166,6 @@ export const VOICES: Voice[] = [
       ),
   },
   {
-    id: 'yeah',
-    name: 'Yeah',
-    // "Yeah": a glide from "ee" through "eh" to "ah".
-    make: (sr) =>
-      speak(
-        sr,
-        1.0,
-        [
-          { t: 0, f: Y, voice: 0.6 },
-          { t: 0.03, f: Y, voice: 1 },
-          { t: 0.12, f: EH, voice: 1 },
-          { t: 0.3, f: AH, voice: 1 },
-          { t: 0.85, f: AH, voice: 1 },
-          { t: 1.0, f: AH, voice: 0.3 },
-        ],
-        falling(150, 400, 1.0),
-      ),
-  },
-  {
     id: 'fresh',
     name: 'Fresh',
     // "Fresh": a hissy f, an r, the vowel "eh", then a long "sh".
@@ -220,21 +188,6 @@ export const VOICES: Voice[] = [
         (t) => 0.5 * f() * win(t, 0, 0.08, 0.01) + 0.9 * sh() * win(t, 0.36, 0.85, 0.06) * (1 - 0.6 * Math.min(1, (t - 0.36) / 0.5)),
       );
     },
-  },
-  {
-    id: 'ahh-steady',
-    name: 'Ahh (original)',
-    // The first sound of this app: one steady vowel made of sine waves.
-    make: (sr) =>
-      cued(sr, 1.2, (t) => {
-        const f0 = 110 + 18 * Math.sin(t * 7);
-        const v = vowel(t, f0, [
-          [800, 250, 1],
-          [1300, 300, 0.7],
-          [2600, 500, 0.3],
-        ]);
-        return (v + (Math.random() - 0.5) * 0.6) * Math.min(1, t / 0.006);
-      }),
   },
   {
     id: 'tone',
