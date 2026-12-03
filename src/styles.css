@@ -183,8 +183,7 @@ body.nav-open .nav-drawer { transform: none; visibility: visible; }
 .practice .head .l { display: flex; align-items: center; gap: 14px; }
 .icon-btn { width: 40px; height: 40px; border-radius: 10px; display: flex; align-items: center; justify-content: center; border: 0; background: transparent; cursor: pointer; color: var(--text-2); }
 .icon-btn:hover { background: var(--card); }
-.scratch-select { background: transparent; border: 0; color: var(--text); font-family: var(--display); font-weight: 700; font-size: 20px; cursor: pointer; padding: 4px; }
-.scratch-select option { background: var(--card); font-family: var(--body); font-size: 15px; }
+.ex-title { margin: 0; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-family: var(--display); font-weight: 700; font-size: 20px; }
 .practice .score { display: flex; align-items: center; gap: 24px; font-family: var(--display); font-weight: 700; font-size: 20px; }
 .practice .score .combo { color: var(--green); }
 .lane-wrap { position: relative; width: 720px; max-width: 100%; border-radius: 16px; overflow: hidden; background: var(--lane); }
@@ -366,7 +365,7 @@ kbd { font-family: var(--body); font-size: 12px; border: 1px solid var(--line-2)
   .practice .head { gap: 4px; }
   .practice .head .l { flex: 1; min-width: 0; gap: 4px; }
   .practice .head .l .btn.small { display: none; }
-  .scratch-select { flex: 1 1 auto; min-width: 0; width: 100%; font-size: 16px; text-overflow: ellipsis; }
+  .ex-title { font-size: 16px; }
   .practice .score { gap: 10px; font-size: 16px; }
   .details { left: 0; right: 0; width: auto; max-width: none; }
 }

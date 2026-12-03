@@ -9,7 +9,7 @@ import { KeyboardInput } from '../input/keyboard';
 import { getMidiAccess, listInputs, MidiInput } from '../input/midi';
 import { Recorder } from '../input/recorder';
 import { STROKE_TURNS, type ControlState, type InputSource } from '../input/types';
-import { EXERCISES, exerciseById, exercisesFor, SCRATCH_TYPES, scratchById, type Exercise } from '../music/catalog';
+import { EXERCISES, exerciseById, exercisesFor, scratchById, type Exercise } from '../music/catalog';
 import { Clock } from '../music/clock';
 import { movesInBar } from '../music/notation';
 import { BEATS_PER_BAR, buildLoop, loopSeconds, loopStrokes, type Stroke } from '../music/patterns';
@@ -56,23 +56,18 @@ const fmtTime = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60
 export const practiceScreen: Screen = (root, param) => {
   let settings = loadSettings();
   if (param && EXERCISES.some((e) => e.id === param)) settings = saveSettings({ exerciseId: param });
-  let exercise: Exercise = exerciseById(settings.exerciseId);
+  const exercise: Exercise = exerciseById(settings.exerciseId);
 
-  const options = SCRATCH_TYPES.filter((t) => t.playable)
-    .map(
-      (t) =>
-        `<optgroup label="${t.name}">${exercisesFor(t.id)
-          .map((e, i) => `<option value="${e.id}">${t.name} ${i + 1} · ${e.title}</option>`)
-          .join('')}</optgroup>`,
-    )
-    .join('');
+  // The ≡ menu picks the exercise; the header just names it, e.g. "Baby 1 · Quarter notes".
+  const type = scratchById(exercise.scratchId);
+  const title = `${type.name} ${exercisesFor(type.id).indexOf(exercise) + 1} · ${exercise.title}`;
 
   root.innerHTML = `
     <main class="practice">
       <div class="head">
         <div class="l">
           ${menuButton()}
-          <select class="scratch-select" id="exercise" aria-label="Exercise">${options}</select>
+          <h1 class="ex-title" title="${title}">${title}</h1>
           <button class="icon-btn" id="details-btn" aria-label="Exercise details and controls" aria-expanded="false" aria-controls="details"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="8" stroke="currentColor" stroke-width="1.8"/><path d="M10 9v5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="10" cy="6.2" r="1.2" fill="currentColor"/></svg></button>
           <a class="btn small" href="#/lessons">All lessons</a>
         </div>
@@ -250,7 +245,6 @@ export const practiceScreen: Screen = (root, param) => {
 
   function renderStatic() {
     const t = scratchById(exercise.scratchId);
-    $<HTMLSelectElement>('exercise').value = exercise.id;
     $('details').innerHTML = `
       <section>
         <h4>This exercise</h4>
@@ -266,7 +260,6 @@ export const practiceScreen: Screen = (root, param) => {
         ${controlsHelp(input)}
       </section>`;
     renderSession();
-    $<HTMLSelectElement>('exercise').disabled = running;
     const playing = running && !paused;
     $('play').innerHTML = playing ? PAUSE_ICON : PLAY_ICON;
     $('play').setAttribute('aria-label', playing ? 'Pause' : paused ? 'Resume' : 'Play');
@@ -493,13 +486,6 @@ export const practiceScreen: Screen = (root, param) => {
     start();
   });
   $('finish').addEventListener('click', () => stop(true));
-  $<HTMLSelectElement>('exercise').addEventListener('change', (e) => {
-    exercise = exerciseById((e.target as HTMLSelectElement).value);
-    settings = saveSettings({ exerciseId: exercise.id });
-    history.replaceState(null, '', '#/practice/' + exercise.id);
-    rebuild();
-    renderStatic();
-  });
   root.querySelectorAll<HTMLInputElement>('input[name="groove"]').forEach((r) =>
     r.addEventListener('change', () => {
       settings = saveSettings({ groove: r.value });
