@@ -29,7 +29,7 @@ Example, **Chirp**: a solid push note (fader open), then a dashed pull note (fad
 ### Screens
 
 1. **Connect**: find the controller, then "learn" the controls (move the fader, spin the jog, touch the platter, press Play on each deck). Keyboard mode for people without a controller.
-2. **Practice**: the lane in the middle, a small jog and fader view under it, play / progress / BPM at the bottom. Keep it clean: no extra panels.
+2. **Practice**: the lane in the middle, a small jog and fader view under it, play and time at the bottom. Tempo, backing music and timing offset sit in a **Session** card: pinned top right on wide screens, a drawer from the right on smaller ones (the sliders button, or the `85 BPM · Boom bap` chip).
 3. **Results**: accuracy, timing (early / late), and one or two tips.
 
 Style: dark background `#0b0d12`, lane `#0f121a`, record line blue `#38bdf8`, fader amber `#fbbf24`, good green `#34d399`. Fonts: Space Grotesk (titles, numbers), Inter (text).

@@ -25,6 +25,10 @@ const STAFF_BARS = 2;
 const PLAY_ICON = `<svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 3l12 7-12 7z" fill="#06202e"/></svg>`;
 const PAUSE_ICON = `<svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><rect x="4" y="3" width="4" height="14" rx="1.5" fill="#06202e"/><rect x="12" y="3" width="4" height="14" rx="1.5" fill="#06202e"/></svg>`;
 
+const SLIDERS_ICON = `<svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3 6h8M15 6h2M3 14h2M9 14h8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="13" cy="6" r="2" stroke="currentColor" stroke-width="1.8"/><circle cx="7" cy="14" r="2" stroke="currentColor" stroke-width="1.8"/></svg>`;
+const CLOSE_ICON = `<svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M5 5l10 10M15 5 5 15" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>`;
+const LATENCY_MAX = 200;
+
 const fmtTime = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 export const practiceScreen: Screen = (root, param) => {
@@ -50,7 +54,10 @@ export const practiceScreen: Screen = (root, param) => {
           <button class="icon-btn" id="details-btn" aria-label="Exercise details" aria-expanded="false" aria-controls="details"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="8" stroke="currentColor" stroke-width="1.8"/><path d="M10 9v5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="10" cy="6.2" r="1.2" fill="currentColor"/></svg></button>
           <a class="btn small" href="#/lessons">All lessons</a>
         </div>
-        <div class="score"><span id="acc">–</span><span class="combo" id="combo"></span></div>
+        <div class="r">
+          <div class="score"><span id="acc">–</span><span class="combo" id="combo"></span></div>
+          <button class="icon-btn panel-btn" id="panel-btn" aria-label="Session settings" aria-expanded="false" aria-controls="session">${SLIDERS_ICON}</button>
+        </div>
         <div class="details hidden" id="details" role="dialog" aria-label="Exercise details"></div>
       </div>
 
@@ -94,16 +101,41 @@ export const practiceScreen: Screen = (root, param) => {
         <span class="clock" id="time">0:00</span>
         <span class="loops" id="loops"></span>
         <span class="spacer"></span>
-        <label class="music">Music
-          <select id="groove" aria-label="Backing music">${GROOVES.map((g) => `<option value="${g.id}">${g.name}</option>`).join('')}</select>
-        </label>
-        <div class="bpm">
-          <button id="slower" aria-label="Slower">−</button>
-          <span><b id="bpm"></b> BPM</span>
-          <button id="faster" aria-label="Faster">+</button>
-        </div>
+        <button class="session-chip" id="session-chip" aria-controls="session"></button>
       </div>
       <p class="kbd-help hidden" id="kbd-help">Drag in the lane or hold <kbd>←</kbd> <kbd>→</kbd> to move the record · hold <kbd>Space</kbd> to open the fader · <kbd>Enter</kbd> play / pause</p>
+
+      <div class="panel-scrim" id="panel-scrim"></div>
+      <div class="session-layer">
+      <aside class="session" id="session" aria-label="Session settings">
+        <div class="session-head">
+          <h2>Session</h2>
+          <button class="icon-btn panel-close" id="panel-close" aria-label="Close settings">${CLOSE_ICON}</button>
+        </div>
+        <section>
+          <h3>Tempo</h3>
+          <div class="tempo">
+            <button id="slower" aria-label="Slower">−</button>
+            <span class="tempo-val"><b id="bpm"></b> BPM</span>
+            <button id="faster" aria-label="Faster">+</button>
+          </div>
+          <input type="range" id="bpm-range" min="${BPM_MIN}" max="${BPM_MAX}" step="5" aria-label="Tempo in BPM">
+          <button class="link-btn" id="bpm-lesson"></button>
+        </section>
+        <section>
+          <h3>Music</h3>
+          <div class="grooves" role="radiogroup" aria-label="Backing music">
+            ${GROOVES.map((g) => `<label class="groove"><input type="radio" name="groove" value="${g.id}"><span>${g.name}</span></label>`).join('')}
+          </div>
+        </section>
+        <section>
+          <h3>Timing offset <span id="latency-v"></span></h3>
+          <input type="range" id="latency" min="0" max="${LATENCY_MAX}" step="5" aria-label="Timing offset in milliseconds">
+          <p class="hint">On the beat but scored late? Raise this until hits line up.</p>
+        </section>
+        <p class="session-lock" id="session-lock">Tempo and music are set before a run. Finish this one to change them.</p>
+      </aside>
+      </div>
     </main>`;
 
   const $ = <T extends HTMLElement>(id: string) => root.querySelector<T>('#' + id)!;
@@ -197,12 +229,8 @@ export const practiceScreen: Screen = (root, param) => {
         <dt>Fader</dt><dd class="fader-note">${t.fader}</dd>
         <dt>Tempo</dt><dd>Start around ${exercise.bpm} BPM.</dd>
       </dl>`;
-    $('bpm').textContent = String(settings.bpm);
-    $<HTMLSelectElement>('groove').value = settings.groove;
-    $<HTMLButtonElement>('slower').disabled = running || settings.bpm <= BPM_MIN;
-    $<HTMLButtonElement>('faster').disabled = running || settings.bpm >= BPM_MAX;
+    renderSession();
     $<HTMLSelectElement>('exercise').disabled = running;
-    $<HTMLSelectElement>('groove').disabled = running;
     const playing = running && !paused;
     $('play').innerHTML = playing ? PAUSE_ICON : PLAY_ICON;
     $('play').setAttribute('aria-label', playing ? 'Pause' : paused ? 'Resume' : 'Play');
@@ -256,6 +284,7 @@ export const practiceScreen: Screen = (root, param) => {
   }
 
   async function start() {
+    showPanel(false); // the drawer would cover the lane
     await eng.resume();
     audioOn = true;
     input?.recenter();
@@ -367,6 +396,37 @@ export const practiceScreen: Screen = (root, param) => {
   }
 
   // ── events ──
+  /**
+   * The session card. On wide screens it is always there, top right; on
+   * smaller ones it slides in from the right (CSS decides, at 1100px).
+   */
+  const panelOpen = () => root.querySelector('.practice')!.classList.contains('panel-open');
+  const showPanel = (open: boolean) => {
+    root.querySelector('.practice')!.classList.toggle('panel-open', open);
+    $('panel-btn').setAttribute('aria-expanded', String(open));
+    if (open) $('panel-close').focus();
+  };
+
+  function renderSession() {
+    const locked = running;
+    $('bpm').textContent = String(settings.bpm);
+    $<HTMLInputElement>('bpm-range').value = String(settings.bpm);
+    $<HTMLInputElement>('bpm-range').disabled = locked;
+    $<HTMLButtonElement>('slower').disabled = locked || settings.bpm <= BPM_MIN;
+    $<HTMLButtonElement>('faster').disabled = locked || settings.bpm >= BPM_MAX;
+    const atLesson = settings.bpm === exercise.bpm;
+    $('bpm-lesson').textContent = atLesson ? `Lesson tempo (${exercise.bpm})` : `Back to lesson tempo · ${exercise.bpm}`;
+    $<HTMLButtonElement>('bpm-lesson').disabled = locked || atLesson;
+    root.querySelectorAll<HTMLInputElement>('input[name="groove"]').forEach((r) => {
+      r.checked = r.value === settings.groove;
+      r.disabled = locked;
+    });
+    $<HTMLInputElement>('latency').value = String(settings.latencyMs);
+    $('latency-v').textContent = `${settings.latencyMs} ms`;
+    $('session-lock').classList.toggle('hidden', !locked);
+    $('session-chip').textContent = `${settings.bpm} BPM · ${grooveById(settings.groove).name}`;
+  }
+
   const showDetails = (open: boolean) => {
     $('details').classList.toggle('hidden', !open);
     $('details-btn').setAttribute('aria-expanded', String(open));
@@ -395,18 +455,33 @@ export const practiceScreen: Screen = (root, param) => {
     rebuild();
     renderStatic();
   });
-  $<HTMLSelectElement>('groove').addEventListener('change', (e) => {
-    settings = saveSettings({ groove: (e.target as HTMLSelectElement).value });
-  });
-  const bump = (d: number) => {
-    settings = saveSettings({ bpm: Math.min(BPM_MAX, Math.max(BPM_MIN, settings.bpm + d)) });
+  root.querySelectorAll<HTMLInputElement>('input[name="groove"]').forEach((r) =>
+    r.addEventListener('change', () => {
+      settings = saveSettings({ groove: r.value });
+      renderSession();
+    }),
+  );
+  const setBpm = (bpm: number) => {
+    settings = saveSettings({ bpm: Math.min(BPM_MAX, Math.max(BPM_MIN, bpm)) });
     rebuild();
     renderStatic();
   };
-  $('slower').addEventListener('click', () => bump(-5));
-  $('faster').addEventListener('click', () => bump(5));
+  $('slower').addEventListener('click', () => setBpm(settings.bpm - 5));
+  $('faster').addEventListener('click', () => setBpm(settings.bpm + 5));
+  $<HTMLInputElement>('bpm-range').addEventListener('input', (e) => setBpm(+(e.target as HTMLInputElement).value));
+  $('bpm-lesson').addEventListener('click', () => setBpm(exercise.bpm));
+  // Safe to change mid-run: every sample reads it as it comes in.
+  $<HTMLInputElement>('latency').addEventListener('input', (e) => {
+    settings = saveSettings({ latencyMs: +(e.target as HTMLInputElement).value });
+    renderSession();
+  });
+  $('panel-btn').addEventListener('click', () => showPanel(!panelOpen()));
+  $('session-chip').addEventListener('click', () => showPanel(true));
+  $('panel-close').addEventListener('click', () => showPanel(false));
+  $('panel-scrim').addEventListener('click', () => showPanel(false));
   const onKey = (e: KeyboardEvent) => {
     if ((e.target as HTMLElement).tagName === 'SELECT') return;
+    if (e.code === 'Escape' && panelOpen()) return showPanel(false);
     // A focused button handles its own Enter.
     if (e.code === 'Enter' && !e.repeat && (e.target as HTMLElement).tagName !== 'BUTTON') toggle();
     if (e.code === 'Escape') {

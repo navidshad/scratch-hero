@@ -267,9 +267,71 @@ kbd { font-family: var(--body); font-size: 12px; border: 1px solid var(--line-2)
 .transport .clock { font-family: var(--display); font-weight: 700; font-size: 17px; min-width: 44px; font-variant-numeric: tabular-nums; }
 .transport .loops { font-size: 13px; color: var(--text-3); }
 .transport .spacer { flex: 1; }
-.music { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-2); }
-.music select { background: var(--lane); color: var(--text); border: 1px solid var(--line-2); border-radius: 8px; padding: 6px 8px; font-size: 13px; }
-.music select:disabled { opacity: .5; }
+
+/* ── practice: session card (tempo, music, timing) ──
+   Wide screens: a card pinned top right, beside the lane.
+   Smaller ones: a drawer that slides in from the right. */
+.practice .head .r { display: flex; align-items: center; gap: 8px; }
+.session {
+  display: flex; flex-direction: column; gap: 18px; padding: 16px 18px 18px;
+  background: var(--card); border: 1px solid var(--line); box-sizing: border-box;
+}
+.session-head { display: flex; align-items: center; justify-content: space-between; margin: -4px -6px -6px 0; }
+.session h2 { margin: 0; font-family: var(--display); font-size: 17px; }
+.session section { display: flex; flex-direction: column; gap: 8px; }
+.session h3 { margin: 0; display: flex; justify-content: space-between; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--text-3); }
+.session h3 span { text-transform: none; letter-spacing: 0; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.session .hint { margin: 0; font-size: 12px; line-height: 1.45; color: var(--text-3); }
+.session input[type="range"] { width: 100%; accent-color: var(--blue); margin: 0; }
+.session input:disabled { opacity: .4; }
+.tempo { display: flex; align-items: center; justify-content: space-between; }
+.tempo-val { font-size: 14px; color: var(--text-2); }
+.tempo-val b { font-family: var(--display); font-size: 26px; color: var(--text); font-variant-numeric: tabular-nums; }
+.tempo button { width: 40px; height: 40px; border-radius: 10px; border: 1px solid var(--line-2); background: transparent; color: var(--text); font-size: 20px; cursor: pointer; }
+.tempo button:hover:not(:disabled) { background: var(--lane); }
+.tempo button:disabled { opacity: .3; cursor: default; }
+.link-btn { align-self: flex-start; padding: 0; border: 0; background: none; font-size: 13px; color: var(--blue); cursor: pointer; }
+.link-btn:disabled { color: var(--text-3); cursor: default; }
+.grooves { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.groove { position: relative; cursor: pointer; }
+.groove input { position: absolute; opacity: 0; }
+.groove span { display: block; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line-2); font-size: 13px; color: var(--text-2); text-align: center; }
+.groove:hover span { border-color: var(--text-3); }
+.groove input:checked + span { border-color: var(--blue); color: var(--text); background: rgba(56, 189, 248, .12); }
+.groove input:focus-visible + span { outline: 2px solid var(--blue); outline-offset: 2px; }
+.groove input:disabled + span { opacity: .45; cursor: default; }
+.session-lock { margin: 0; font-size: 12px; line-height: 1.45; color: var(--amber); }
+.session-chip { padding: 8px 12px; border-radius: 10px; border: 1px solid var(--line-2); background: transparent; color: var(--text-2); font-size: 13px; cursor: pointer; white-space: nowrap; }
+.session-chip:hover { color: var(--text); background: var(--card); }
+.panel-scrim { position: fixed; inset: 0; z-index: 30; background: rgba(5,6,10,.6); opacity: 0; pointer-events: none; transition: opacity .2s; }
+
+@media (min-width: 1100px) {
+  /* Room for the card on the right; the lane stays centred in what's left. */
+  .practice { position: relative; padding-right: 316px; }
+  .session-layer { display: contents; }
+  .session { position: absolute; top: 64px; right: 24px; width: 268px; border-radius: 16px; }
+  .panel-btn, .panel-close, .session-chip, .panel-scrim { display: none; }
+}
+@media (max-width: 1099.98px) {
+  /* A clipping layer, so the drawer parked off screen doesn't widen the page. */
+  .session-layer { position: fixed; inset: 0; z-index: 31; overflow: hidden; pointer-events: none; }
+  .session {
+    position: absolute; top: 0; right: 0; bottom: 0; pointer-events: auto; width: 300px; max-width: 86vw; overflow-y: auto; overscroll-behavior: contain;
+    border-width: 0 0 0 1px; box-shadow: -12px 0 40px rgba(0,0,0,.45);
+    transform: translateX(100%); visibility: hidden; transition: transform .22s ease, visibility 0s .22s;
+  }
+  .practice.panel-open .session { transform: none; visibility: visible; transition: transform .22s ease; }
+  .practice.panel-open .panel-scrim { opacity: 1; pointer-events: auto; }
+}
+/* Small screens: the header must fit. The exercise name shrinks; All lessons lives in the ≡ menu. */
+@media (max-width: 760px) {
+  .practice .head { gap: 4px; }
+  .practice .head .l { flex: 1; min-width: 0; gap: 4px; }
+  .practice .head .l .btn.small { display: none; }
+  .scratch-select { flex: 1 1 auto; min-width: 0; width: 100%; font-size: 16px; text-overflow: ellipsis; }
+  .practice .score { gap: 10px; font-size: 16px; }
+}
+@media (prefers-reduced-motion: reduce) { .session, .panel-scrim { transition: none !important; } }
 
 /* ── lessons ── */
 .lessons { max-width: 1040px; margin: 0 auto; padding: 40px 24px 64px; display: flex; flex-direction: column; gap: 32px; }
