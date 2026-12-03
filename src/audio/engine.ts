@@ -1,27 +1,51 @@
 import type { Clock } from '../music/clock';
+import { STROKE_TURNS } from '../input/types';
 import type { Groove } from './grooves';
+import { loadCustom } from './custom-voice';
+import { mipLevels } from './mip';
+import { CUE_SEC, voiceById } from './voices';
+import workletUrl from './voice-worklet.ts?worker&url';
 
 /**
- * All sound: the metronome (kick + hat) and the scratch voice, a looping
- * "ahh" sample whose speed follows the record and volume follows the fader.
+ * All sound: the metronome and backing music, and the scratch voice: an
+ * "ahh" sample locked to the record (see voice-worklet.ts), heard through
+ * the crossfader.
  */
 
 /** Volume of the backing music bus. */
 const MUSIC_LEVEL = 0.8;
+/** Volume of the scratch voice with the fader open. */
+const VOICE_LEVEL = 0.6;
+/** Seconds of sound in one full turn of the record (33⅓ RPM). */
+const TURN_SEC = 60 / (100 / 3);
+/** Seconds of sound one stroke (a full push) plays. */
+const STROKE_SEC = STROKE_TURNS * TURN_SEC;
+/**
+ * Scratch crossfaders are "cut-in": on a 45 mm fader, silence to full sound
+ * takes only about 1 mm at the end (Hansen, Fabiani & Bresin 2009). This is
+ * that point, as part of the fader's travel (a little wider than 1/45, so a
+ * controller's fader that never quite reaches its end still opens fully).
+ */
+const CUT_IN = 0.03;
+
+/** Fader position (0..1) to voice volume (0..1), with a cut-in curve. */
+export const faderGain = (fader: number) => Math.min(1, Math.max(0, fader) / CUT_IN);
+
 export class AudioEngine {
   readonly ctx: AudioContext;
   private master: GainNode;
   private noise: AudioBuffer;
-  private voice: { fwd: GainNode; rev: GainNode; srcs: AudioBufferSourceNode[] } | null = null;
-  private sample: { fwd: AudioBuffer; rev: AudioBuffer } | null = null;
+  private voice: { node: AudioWorkletNode; pos: AudioParam; gain: AudioParam } | null = null;
+  /** Which sound is on the record (see voices.ts), and the ones made so far. */
+  private voiceId = 'ahh';
+  /** Each sound made so far, as its anti-aliasing copies (see mip.ts). */
+  private samples = new Map<string, Float32Array[]>();
+  private voiceLoading: Promise<void> | null = null;
   private timer = 0;
   private nextStep = 0;
   private music: GainNode | null = null;
-
-  // record speed tracking
-  private lastPos = 0;
-  private lastT = 0;
-  private vel = 0;
+  /** The next updateVoice() jumps straight to its position (see resetVoice). */
+  private fresh = true;
 
   constructor() {
     this.ctx = new AudioContext({ latencyHint: 'interactive' });
@@ -36,77 +60,80 @@ export class AudioEngine {
   /** Must run from a user gesture (click / key) or the browser keeps audio muted. */
   async resume(): Promise<void> {
     if (this.ctx.state !== 'running') await this.ctx.resume();
-    if (!this.voice) this.startVoice();
+    await (this.voiceLoading ??= this.startVoice());
   }
 
-  /** Synth vocal "ahh": a few formants on a wobbling pitch, plus some noise. */
-  private makeSample() {
-    const sr = this.ctx.sampleRate;
-    const len = Math.floor(sr * 1.2);
-    const fwd = this.ctx.createBuffer(1, len, sr);
-    const d = fwd.getChannelData(0);
-    let max = 0;
-    for (let i = 0; i < len; i++) {
-      const t = i / sr;
-      const f0 = 110 + 18 * Math.sin(t * 7);
-      let v = 0;
-      for (let h = 1; h <= 36; h++) {
-        const fr = f0 * h;
-        const w =
-          Math.exp(-(((fr - 800) / 250) ** 2)) +
-          0.7 * Math.exp(-(((fr - 1300) / 300) ** 2)) +
-          0.3 * Math.exp(-(((fr - 2600) / 500) ** 2));
-        v += w * Math.sin(2 * Math.PI * fr * t);
-      }
-      v += (Math.random() - 0.5) * 0.6;
-      d[i] = v;
-      max = Math.max(max, Math.abs(v));
-    }
-    for (let i = 0; i < len; i++) d[i] /= max;
-    const rev = this.ctx.createBuffer(1, len, sr);
-    const r = rev.getChannelData(0);
-    for (let i = 0; i < len; i++) r[i] = d[len - 1 - i];
-    return { fwd, rev };
-  }
-
-  private startVoice() {
-    this.sample ??= this.makeSample();
+  private async startVoice() {
+    await this.ctx.audioWorklet.addModule(workletUrl);
+    const node = new AudioWorkletNode(this.ctx, 'scratch-voice', { numberOfInputs: 0, outputChannelCount: [1] });
+    node.port.postMessage(this.levelsOf(this.voiceId));
+    // A record standing still reads one value over and over (a DC offset): the
+    // high-pass removes it. Kept low, so the growl of a slow move is still heard.
     const hp = this.ctx.createBiquadFilter();
     hp.type = 'highpass';
-    hp.frequency.value = 180;
-    hp.connect(this.master);
-    const mk = (buf: AudioBuffer) => {
-      const g = this.ctx.createGain();
-      g.gain.value = 0;
-      const s = this.ctx.createBufferSource();
-      s.buffer = buf;
-      s.loop = true;
-      s.connect(g).connect(hp);
-      s.start();
-      return { g, s };
-    };
-    const f = mk(this.sample.fwd);
-    const b = mk(this.sample.rev);
-    this.voice = { fwd: f.g, rev: b.g, srcs: [f.s, b.s] };
+    hp.frequency.value = 25;
+    node.connect(hp).connect(this.master);
+    this.voice = { node, pos: node.parameters.get('pos')!, gain: node.parameters.get('gain')! };
+    this.fresh = true;
   }
 
-  /** Call every frame with the record position (strokes) and fader (0..1). */
+  /** A sound's copies for the worklet (copied: the worklet gets its own). */
+  private levelsOf(id: string): Float32Array[] {
+    let lv = this.samples.get(id);
+    if (!lv) this.samples.set(id, (lv = mipLevels(voiceById(id).make(this.ctx.sampleRate), this.ctx.sampleRate)));
+    return lv.map((l) => l.slice());
+  }
+
+  /**
+   * Put another sound on the record: an id from voices.ts, or 'custom' for
+   * the player's own recording (falls back to the first sound if there is none).
+   */
+  async setVoice(id: string): Promise<void> {
+    if (id === 'custom' && !this.samples.has('custom')) {
+      const d = await loadCustom(this.ctx.sampleRate);
+      if (!d) id = voiceById(id).id;
+      else this.samples.set('custom', mipLevels(d, this.ctx.sampleRate));
+    }
+    if (id === this.voiceId) return;
+    this.voiceId = id;
+    this.voice?.node.port.postMessage(this.levelsOf(id));
+  }
+
+  /** A new recording for 'custom' (and play it from now on). */
+  setCustomVoice(d: Float32Array): void {
+    this.samples.set('custom', mipLevels(d, this.ctx.sampleRate));
+    this.voiceId = 'custom';
+    this.voice?.node.port.postMessage(this.levelsOf('custom'));
+  }
+
+  /**
+   * Call every frame with the record position (strokes) and the fader (0..1),
+   * from whoever is playing: the player's controller or the virtual player.
+   */
   updateVoice(pos: number, fader: number): void {
     if (!this.voice) return;
     const t = this.ctx.currentTime;
-    const dt = t - this.lastT;
-    if (dt <= 0) return;
-    const raw = (pos - this.lastPos) / dt;
-    this.vel += (raw - this.vel) * Math.min(1, dt / 0.03);
-    this.lastPos = pos;
-    this.lastT = t;
+    const at = (CUE_SEC + pos * STROKE_SEC) * this.ctx.sampleRate;
+    if (this.fresh) {
+      // Jump there in silence; the fader opens from the next frame on.
+      this.fresh = false;
+      this.voice.pos.cancelScheduledValues(t);
+      this.voice.pos.setValueAtTime(at, t);
+      return;
+    }
+    // Frames come ~60 times a second: glide between them so the pitch is smooth.
+    this.voice.pos.setTargetAtTime(at, t, 0.008);
+    this.voice.gain.setTargetAtTime(VOICE_LEVEL * faderGain(fader), t, 0.002);
+  }
 
-    const speed = Math.abs(this.vel);
-    const rate = Math.min(3, Math.max(0.05, speed / 2.5));
-    const level = speed > 0.3 ? 0.55 * fader * Math.min(1, speed / 1.5) : 0;
-    for (const s of this.voice.srcs) s.playbackRate.setTargetAtTime(rate, t, 0.01);
-    this.voice.fwd.gain.setTargetAtTime(this.vel > 0 ? level : 0, t, 0.008);
-    this.voice.rev.gain.setTargetAtTime(this.vel < 0 ? level : 0, t, 0.008);
+  /**
+   * Silence the voice and forget the record speed. Call when a new source of
+   * record positions takes over (the rhythm demo, then the player's controller),
+   * so the jump between their positions is not heard as a fast move.
+   */
+  resetVoice(): void {
+    this.fresh = true;
+    this.voice?.gain.setTargetAtTime(0, this.ctx.currentTime, 0.004);
   }
 
   private click(t: number, high: boolean) {

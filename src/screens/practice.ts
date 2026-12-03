@@ -1,14 +1,18 @@
-import { go, menuButton, session, type Screen } from '../app';
+import { go, LISTEN_ICON, menuButton, session, STOP_ICON, type Screen } from '../app';
 import { audio } from '../audio/engine';
 import { GROOVES, grooveById } from '../audio/grooves';
+import { fromFile, fromMic, loadCustom, RECORD_SEC, saveCustom } from '../audio/custom-voice';
+import { VOICES, voiceById } from '../audio/voices';
 import { Lane } from '../game/lane';
 import { Ghost } from '../game/ghost';
 import { Scorer } from '../game/scoring';
 import { Staff, type StaffBar, type StaffFrame } from '../game/staff';
+import { handStyle } from '../input/virtual/hand';
+import { AutoInput } from '../input/virtual/player';
 import { KeyboardInput } from '../input/keyboard';
 import { getMidiAccess, listInputs, MidiInput } from '../input/midi';
 import { Recorder } from '../input/recorder';
-import { STROKE_TURNS, type ControlState, type InputSource } from '../input/types';
+import { travel, type ControlState, type InputSource, type Sample } from '../input/types';
 import { EXERCISES, exerciseById, exercisesFor, scratchById, type Exercise } from '../music/catalog';
 import { Clock } from '../music/clock';
 import { movesInBar } from '../music/notation';
@@ -17,6 +21,8 @@ import { loadMap, loadSettings, saveSettings } from '../storage';
 import { withPresetPlay } from '../input/presets';
 
 const COUNT_IN_BEATS = BEATS_PER_BAR;
+/** Listen: how many loops the virtual player plays. */
+const LISTEN_LOOPS = 2;
 const BPM_MIN = 50;
 const BPM_MAX = 140;
 /** Bars shown at once on the staff. */
@@ -112,6 +118,7 @@ export const practiceScreen: Screen = (root, param) => {
           <span class="notice hidden" id="msg-notice"></span>
           <div class="pause-actions">
             <button class="btn primary" id="msg-play">${PLAY_ICON}<span>Play</span></button>
+            <button class="btn" id="msg-listen">${LISTEN_ICON}<span>Listen</span></button>
           </div>
           <span class="keys" id="msg-keys"></span>
         </div>
@@ -120,6 +127,7 @@ export const practiceScreen: Screen = (root, param) => {
           <span class="small" id="pause-info"></span>
           <div class="pause-actions">
             <button class="btn primary" id="resume">Resume</button>
+            <button class="btn" id="pause-listen">${LISTEN_ICON}<span>Listen</span></button>
             <button class="btn" id="restart">Restart</button>
             <button class="btn" id="finish">Finish &amp; see score</button>
           </div>
@@ -178,6 +186,19 @@ export const practiceScreen: Screen = (root, param) => {
           </div>
         </section>
         <section>
+          <h3>Jog sound</h3>
+          <div class="grooves" role="radiogroup" aria-label="Sound on the record">
+            ${VOICES.map((v) => `<label class="groove"><input type="radio" name="voice" value="${v.id}"><span>${v.name}</span></label>`).join('')}
+          </div>
+          <p class="hint">A real voice sounds best. Load a short sound (an “ahh”, a word) or record one: it starts where the sound starts, and stays in this browser.</p>
+          <div class="voice-own">
+            <button class="btn small" id="voice-file-btn">Load a file…</button>
+            <button class="btn small" id="voice-rec">Record ${RECORD_SEC} s</button>
+            <input type="file" id="voice-file" accept="audio/*" hidden>
+          </div>
+          <span class="hint" id="voice-msg" role="status"></span>
+        </section>
+        <section>
           <h3>Timing offset <span id="latency-v"></span></h3>
           <input type="range" id="latency" min="0" max="${LATENCY_MAX}" step="5" aria-label="Timing offset in milliseconds">
           <p class="hint">On the beat but scored late? Raise this until hits line up.</p>
@@ -214,6 +235,26 @@ export const practiceScreen: Screen = (root, param) => {
   /** A problem to show on the start overlay (e.g. the controller is missing). */
   let notice = '';
   let raf = 0;
+  /**
+   * Listen: a run played by the virtual player instead of the player. It is
+   * a real run (same lane, scoring, voice, jog and fader views), only its
+   * hands are AutoInput, and it ends after LISTEN_LOOPS with no score.
+   */
+  let auto: AutoInput | null = null;
+  /**
+   * The player's own run, paused and kept aside while they Listen from the
+   * pause menu. When the listening ends it comes back, still paused, as it was.
+   */
+  let aside: {
+    strokes: Stroke[];
+    loopsBuilt: number;
+    scorer: Scorer;
+    ghost: Ghost;
+    samples: Sample[];
+    pausedAt: number;
+  } | null = null;
+  /** Whose hands the run reads: the virtual player's while listening, else the player's. */
+  const hands = () => auto ?? input;
 
   const beatSec = () => 60 / settings.bpm;
   const barSec = () => BEATS_PER_BAR * beatSec();
@@ -288,11 +329,11 @@ export const practiceScreen: Screen = (root, param) => {
       </section>`;
     renderSession();
     const playing = running && !paused;
-    $('play').innerHTML = playing ? PAUSE_ICON : PLAY_ICON;
-    $('play').setAttribute('aria-label', playing ? 'Pause' : paused ? 'Resume' : 'Play');
+    $('play').innerHTML = auto ? STOP_ICON : playing ? PAUSE_ICON : PLAY_ICON;
+    $('play').setAttribute('aria-label', auto ? 'Stop listening' : playing ? 'Pause' : paused ? 'Resume' : 'Play');
     $('lane-msg').classList.toggle('hidden', running);
     $('hud').classList.toggle('hidden', !running);
-    $('hud-ring').classList.toggle('hidden', !settings.lengthSec);
+    $('hud-ring').classList.toggle('hidden', !settings.lengthSec || !!auto);
     $('pause-menu').classList.toggle('hidden', !paused);
     if (paused) {
       $('pause-info').textContent = `${fmtTime(Math.max(0, pausedAt))} played · ${$('acc').textContent} so far. Resume counts you in again.`;
@@ -330,18 +371,20 @@ export const practiceScreen: Screen = (root, param) => {
     renderStatic(); // the ⓘ panel's controls list follows the input
     // Either deck's Play button does what Enter does: start, pause, resume.
     input.onPlay = () => toggle();
-    input.onChange = (s, perfMs) => {
-      if (!running) return;
-      record(clock.fromPerf(perfMs), travel(s), s.fader);
-    };
+    // While listening, the virtual player's hands count, not the player's.
+    input.onChange = (s, perfMs) => !auto && onHands(s, perfMs);
   }
 
-  /** How far the record has moved, in strokes, never clamped (so any size of move counts). */
-  const travel = (s: ControlState) => s.jogTurns / STROKE_TURNS;
+
+  /** Every change any input reports (the player's controller or the virtual player). */
+  function onHands(s: ControlState, perfMs: number) {
+    if (running) record(clock.fromPerf(perfMs), travel(s), s.fader);
+  }
 
   function record(t: number, pos: number, fader: number) {
     if (paused || t < holdUntil) return;
-    const sample = { t: t - settings.latencyMs / 1000, pos, fader };
+    // The virtual player has no latency to make up for.
+    const sample = { t: auto ? t : t - settings.latencyMs / 1000, pos, fader };
     recorder.push(sample);
     const last = recorder.samples[recorder.samples.length - 1];
     if (needResync) {
@@ -350,13 +393,19 @@ export const practiceScreen: Screen = (root, param) => {
     } else scorer!.feed(last);
   }
 
-  async function start() {
+  /** Start a run. With `listen`, the virtual player plays it (see `auto`). */
+  async function start(listen = false) {
     showPanel(false); // the drawer would cover the lane
     await eng.resume();
+    await eng.setVoice(settings.voice);
     audioOn = true;
+    eng.resetVoice(); // new hands: don't hear the jump to where they are
     input?.recenter();
     recorder.clear();
     rebuild();
+    // The same strokes the scorer judges (the array grows as loops are added).
+    auto = listen ? new AutoInput(strokes, () => clock.now(), handStyle(exercise.scratchId)) : null;
+    if (auto) auto.onChange = onHands;
     lane.reset();
     ghost = new Ghost(strokes);
     scorer!.onMove = (dir, t, note) => ghost!.move(dir, t, note);
@@ -366,6 +415,7 @@ export const practiceScreen: Screen = (root, param) => {
       if (r.wrongWay) ghost!.wrong(now);
     };
     clock.start(COUNT_IN_BEATS * beatSec());
+    auto?.start();
     eng.startBeat(clock, settings.bpm, COUNT_IN_BEATS, grooveById(settings.groove));
     running = true;
     renderStatic();
@@ -374,6 +424,7 @@ export const practiceScreen: Screen = (root, param) => {
   /** Pause: time, music and scoring all freeze. The pause menu offers resume, restart or finish. */
   async function pause() {
     if (!running || paused) return;
+    if (auto) return stop(false); // listening has no pause: it just stops
     paused = true;
     pausedAt = clock.now();
     await eng.pauseBeat();
@@ -392,10 +443,52 @@ export const practiceScreen: Screen = (root, param) => {
     await eng.resumeBeat(clock, settings.bpm, grooveById(settings.groove), at, COUNT_IN_BEATS);
   }
 
+  /** Listen from the pause menu: keep the paused run aside, let the virtual player play. */
+  async function listenFromPause() {
+    if (!paused || auto) return;
+    aside = { strokes, loopsBuilt, scorer: scorer!, ghost: ghost!, samples: [...recorder.samples], pausedAt };
+    running = false;
+    paused = false;
+    await start(true);
+  }
+
+  /** The listening is over: bring the player's run back, paused where it was. */
+  function backToPause() {
+    const a = aside!;
+    aside = null;
+    eng.stopBeat();
+    strokes = a.strokes;
+    loopsBuilt = a.loopsBuilt;
+    scorer = a.scorer;
+    ghost = a.ghost;
+    pausedAt = a.pausedAt;
+    // The scorer reads this very array: put the run's samples back into it.
+    recorder.clear();
+    for (const smp of a.samples) recorder.samples.push(smp);
+    lane.reset();
+    running = true;
+    paused = true;
+    holdUntil = -Infinity;
+    const sum = scorer.summary();
+    $('acc').textContent = sum.total ? `${Math.round(sum.accuracy)}%` : '–';
+    $('combo').textContent = '';
+    void eng.pauseBeat(); // frozen, as a pause is: Resume counts in and carries on
+    renderStatic();
+    $('resume').focus();
+  }
+
   /** Stop the music. With `score`, show the results of what was played. */
   function stop(score: boolean) {
     const now = paused ? pausedAt : clock.now();
     const summary = scorer!.summary();
+    if (auto) {
+      // The virtual player's run is not the player's: no score.
+      auto.dispose();
+      auto = null;
+      score = false;
+      eng.resetVoice(); // the player's hands take the voice back
+      if (aside) return backToPause();
+    }
     running = false;
     paused = false;
     holdUntil = -Infinity;
@@ -414,7 +507,7 @@ export const practiceScreen: Screen = (root, param) => {
 
   function frame() {
     raf = requestAnimationFrame(frame);
-    const st: ControlState = input?.state() ?? { recordPos: 0, fader: 0, touch: false, jogTurns: 0 };
+    const st: ControlState = hands()?.state() ?? { recordPos: 0, fader: 0, touch: false, jogTurns: 0 };
     let now = -beatSec();
     let countIn: number | null = null;
 
@@ -428,7 +521,9 @@ export const practiceScreen: Screen = (root, param) => {
       } else {
         now = real;
         addLoops(now);
-        record(now, travel(st), st.fader);
+        // A frame's reading too, for inputs that only report changes. The
+        // virtual player reports every few ms by itself, in order.
+        if (!auto) record(now, travel(st), st.fader);
         scorer!.update(now);
         if (now < 0) countIn = Math.ceil(-now / beatSec());
       }
@@ -436,14 +531,17 @@ export const practiceScreen: Screen = (root, param) => {
       $('acc').textContent = sum.total ? `${Math.round(sum.accuracy)}%` : '–';
       $('combo').textContent = scorer!.combo > 1 ? `×${scorer!.combo}` : '';
       $('time').textContent = fmtTime(Math.max(0, now));
-      if (settings.lengthSec) {
+      if (settings.lengthSec && !auto) {
         const t = Math.max(0, now);
         $('hud-arc').setAttribute('stroke-dashoffset', String(RING * Math.min(1, t / settings.lengthSec)));
         $('hud-left').textContent = fmtTime(Math.max(0, Math.ceil(settings.lengthSec - t)));
         // Time's up: end the run and show the score.
         if (now >= settings.lengthSec && !paused) return stop(true);
       }
-      $('loops').textContent = now >= 0 ? `Loop ${Math.floor(now / loopSec()) + 1}` : 'Get ready';
+      const loopN = Math.floor(now / loopSec()) + 1;
+      $('loops').textContent = (auto ? 'Listening · ' : '') + (now >= 0 ? `Loop ${loopN}` : 'Get ready');
+      // Listening ends by itself, with no score.
+      if (auto && loopN > LISTEN_LOOPS) return stop(false);
     }
 
     if (audioOn) eng.updateVoice(travel(st), st.fader);
@@ -496,6 +594,9 @@ export const practiceScreen: Screen = (root, param) => {
       r.checked = r.value === settings.groove;
       r.disabled = locked;
     });
+    root.querySelectorAll<HTMLInputElement>('input[name="voice"]').forEach((r) => {
+      r.checked = r.value === voiceById(settings.voice).id;
+    });
     root.querySelectorAll<HTMLInputElement>('input[name="length"]').forEach((r) => {
       r.checked = +r.value === settings.lengthSec;
       r.disabled = locked;
@@ -523,7 +624,10 @@ export const practiceScreen: Screen = (root, param) => {
   const toggle = () => (!running ? start() : paused ? resume() : pause());
   $('play').addEventListener('click', toggle);
   $('msg-play').addEventListener('click', toggle);
+  /** Hear and see the rhythm first: the virtual player plays a short run. */
+  $('msg-listen').addEventListener('click', () => start(true));
   $('resume').addEventListener('click', resume);
+  $('pause-listen').addEventListener('click', listenFromPause);
   $('restart').addEventListener('click', () => {
     stop(false);
     start();
@@ -534,6 +638,38 @@ export const practiceScreen: Screen = (root, param) => {
       settings = saveSettings({ lengthSec: +r.value });
       renderStatic();
     }),
+  );
+  // The sound can change any time, even mid-run: try them while you scratch.
+  root.querySelectorAll<HTMLInputElement>('input[name="voice"]').forEach((r) =>
+    r.addEventListener('change', async () => {
+      settings = saveSettings({ voice: r.value });
+      await eng.setVoice(settings.voice);
+      $('voice-msg').textContent = '';
+      if (r.value === 'custom' && !(await hasCustom())) $('voice-msg').textContent = 'No sound yet: load a file or record one.';
+    }),
+  );
+  const hasCustom = async () => (await loadCustom(eng.ctx.sampleRate)) !== null;
+  /** A new sound of the player's own: keep it, put it on the record, pick it. */
+  async function useOwnSound(make: () => Promise<Float32Array>, busy: string) {
+    $('voice-msg').textContent = busy;
+    try {
+      const d = await make();
+      await saveCustom(d, eng.ctx.sampleRate);
+      eng.setCustomVoice(d);
+      settings = saveSettings({ voice: 'custom' });
+      renderSession();
+      $('voice-msg').textContent = 'Your sound is on the record. Scratch it!';
+    } catch (e) {
+      $('voice-msg').textContent = `Could not use that sound: ${e instanceof Error ? e.message : e}`;
+    }
+  }
+  $('voice-file-btn').addEventListener('click', () => $<HTMLInputElement>('voice-file').click());
+  $<HTMLInputElement>('voice-file').addEventListener('change', (e) => {
+    const file = (e.target as HTMLInputElement).files?.[0];
+    if (file) void useOwnSound(() => fromFile(file, eng.ctx), 'Loading…');
+  });
+  $('voice-rec').addEventListener('click', () =>
+    useOwnSound(() => fromMic(eng.ctx), `Recording ${RECORD_SEC} s… say “ahh” now.`),
   );
   root.querySelectorAll<HTMLInputElement>('input[name="groove"]').forEach((r) =>
     r.addEventListener('change', () => {
@@ -584,6 +720,7 @@ export const practiceScreen: Screen = (root, param) => {
 
   return () => {
     cancelAnimationFrame(raf);
+    aside = null; // leaving the page ends the paused run too
     if (running) stop(false);
     input?.dispose();
     window.removeEventListener('keydown', onKey);

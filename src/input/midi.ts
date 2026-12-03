@@ -56,6 +56,15 @@ export function listInputs(a: MIDIAccess): MIDIInput[] {
   return [...a.inputs.values()].filter((i) => i.state === 'connected');
 }
 
+/**
+ * Where MIDI messages come from: a real port (MIDIInput), or the virtual
+ * player's controller (input/virtual/controller.ts), which sends the same bytes.
+ */
+export interface MidiPort {
+  addEventListener(type: 'midimessage', listener: (e: MIDIMessageEvent) => void): void;
+  removeEventListener(type: 'midimessage', listener: (e: MIDIMessageEvent) => void): void;
+}
+
 /** A MIDI controller as an InputSource, using a learned map. */
 export class MidiInput implements InputSource {
   readonly kind = 'midi' as const;
@@ -70,7 +79,7 @@ export class MidiInput implements InputSource {
   private lsb = 0;
 
   constructor(
-    private input: MIDIInput,
+    private input: MidiPort,
     private map: ControllerMap,
   ) {
     input.addEventListener('midimessage', this.onMsg);
