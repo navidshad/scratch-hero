@@ -2,7 +2,7 @@
 
 Practice DJ scratching like Guitar Hero, in your browser.
 
-Connect a DJ controller. Notes fall down the screen in two columns, pull and push. You scratch along with the jog wheel and the crossfader, and your jog's trail is drawn under them so you can see if you are right.
+Connect a DJ controller. Notes fall down the screen in one column that rides on your jog: blue = push, purple = pull. You scratch along with the jog wheel and the crossfader, and your jog's trail is drawn under them so you can see if you are right.
 
 > Open source. Planned to run on GitHub Pages so anyone can use it.
 
@@ -20,9 +20,9 @@ Claude Code: read these links for the layout, colors and screen flow before buil
 
 How far you turn the jog is **your choice**: a short note needs only a small move. What counts is **when** each move starts and **which way** it goes (a turn-around or a stop-and-go is a new note).
 
-- **Notes** fall in two columns: `← PULL` on the left, `PUSH →` on the right. A solid note = fader open, a dashed outline = fader closed. The thin tail shows how long the move lasts.
-- **Your trail** (the jog's footprint) swings toward the column you move to, then drifts back to the middle when the record stops. Its **ink** follows the fader: open = bold, closed = faint.
-- When a note reaches the **white hit line** and you move on time, it pops with confetti: green = perfect, amber = good. Missed notes turn red and fall through.
+- **Notes** fall one after another in **one column**: blue `→` = push, purple `←` = pull, in the rhythm of the staff above. A solid note = fader open, a dashed outline = fader closed. The thin tail shows how long the move lasts.
+- **The column rides on the jog.** Your trail (the jog's footprint) swings right as you push and left as you pull, then drifts back to the middle when the record stops; the column follows it, so each note lands on your hand. The target box lights blue or purple with the way you're moving. The trail's **ink** follows the fader: open = bold, closed = faint.
+- A note is **hit** when you move its way within ±180 ms of it reaching the **white hit line**, or are already moving its way when it gets there (starting a bit early is fine). A hit pops with confetti; a miss turns red and falls through.
 
 Example, **Chirp**: a solid push note (fader open), then a dashed pull note (fader closed).
 
@@ -41,7 +41,7 @@ The **Lessons** screen lists every scratch type with its rhythm exercises (`src/
 On the practice screen the rhythm is shown twice, in sync:
 
 - **Top: one-line rhythm staff.** Notes and rests (quarters, eighths, sixteenths, triplets), `→` push / `←` pull under each note, notes in `( )` = fader closed, and the count (`1 e & a`) to say out loud. A playhead moves along it, the current note turns blue, then green / amber / red once judged.
-- **Below: the lane.** The same notes fall in the pull / push columns, with your jog trail.
+- **Below: the lane.** The same notes fall in one column that follows your jog, over your jog trail.
 
 Scratch levels follow the usual order of public turntablism courses: record-only scratches (Baby, Drag, Tear, Scribble), then scratches the fader shapes (Forward, Backward, Stab, Chirp), then fader clicks (Transformer, Flare, Orbit, Crab: listed, but not scored yet). Scratch definitions follow Wikipedia ([Scratching](https://en.wikipedia.org/wiki/Scratching), [Turntablism](https://en.wikipedia.org/wiki/Turntablism)). Rhythms go in plain music-teaching order: quarters, eighths, rests and off-beats, sixteenths, triplets.
 
@@ -67,7 +67,7 @@ The backing tracks (Boom bap, Funky breaks, Lo-fi, Half-time, or a plain metrono
 - **Input**: [Web MIDI API](https://developer.mozilla.org/en-US/docs/Web/API/Web_MIDI_API). Read jog wheel (direction, speed, touch) and crossfader position.
 - **Mapping**: every controller sends different MIDI messages, so the app has a "learn" step and saves the map in `localStorage`.
 - **Sound**: Web Audio. Play a sample forward/backward at the jog speed, volume from the fader.
-- **Scoring**: find where each move starts (a turn-around, or moving again after a stop) and compare it with the note in time (ms early/late) and direction; then check the fader (ink) during the move. The size of the move does not count.
+- **Scoring**: find where each move starts (a turn-around, or moving again after a stop) and compare it with the note in time (ms early/late) and direction (a move already under way when the note arrives also counts); then check the fader (ink) during the move. The size of the move does not count.
 - **No backend.** Static site, deploy to GitHub Pages.
 
 ### Browser support
@@ -105,7 +105,7 @@ Deploy: push to `main`. The workflow in `.github/workflows/pages.yml` builds and
 | `src/audio/grooves.ts` | Backing track patterns |
 | `src/input/` | MIDI + keyboard sources, controller "learn", sample recorder |
 | `src/game/scoring.ts` | Finds your push/pull onsets, matches them to targets, judges timing and fader |
-| `src/game/lane.ts` | Canvas drawing of the falling lane: push / pull note columns, jog trail, hit effects |
+| `src/game/lane.ts` | Canvas drawing of the falling lane: one note column that follows the jog, jog trail, hit effects |
 | `src/audio/engine.ts` | Metronome and scratch sound (Web Audio) |
 | `src/screens/` | Connect, Practice, Results |
 

@@ -4,7 +4,7 @@ import type { Stroke } from '../music/patterns';
 export type Judgement = 'perfect' | 'good' | 'miss';
 
 /** How far (s) a move may be from its target and still be matched to it. */
-export const MATCH_WINDOW = 0.15;
+export const MATCH_WINDOW = 0.18;
 
 /**
  * Decide how good one hit was.
@@ -61,6 +61,16 @@ const EPS = 0.01;
 /** No movement for this long (s) = the hand stopped. */
 const REST = 0.07;
 
+/** One push or pull the player made: from its onset until it turned or stopped. */
+interface Move {
+  dir: 1 | -1;
+  t0: number;
+  /** Infinity while the move is still going. */
+  t1: number;
+  /** Already credited to a note (one move = one note). */
+  used: boolean;
+}
+
 /**
  * Turns the stream of input samples into stroke onsets and matches them
  * against the target strokes as the song plays.
@@ -84,6 +94,8 @@ export class Scorer {
   private started = false;
   /** Strokes before this index are fully scored; the loops below start here. */
   private open = 0;
+  /** Recent moves (older ones are dropped). */
+  private moves: Move[] = [];
 
   constructor(
     private strokes: Stroke[],
@@ -145,6 +157,7 @@ export class Scorer {
   /** Call every frame: closes strokes whose time has passed. */
   update(now: number): void {
     this.checkRest(now);
+    this.creditHeld(now);
     for (let i = this.open; i < this.strokes.length; i++) {
       const st = this.strokes[i];
       if (st.t0 + MATCH_WINDOW + DETECT_GRACE >= now) break;
@@ -196,13 +209,51 @@ export class Scorer {
 
   private checkRest(t: number) {
     if (this.dir !== 0 && t - this.lastMoveT > REST) {
+      this.endMove(this.lastMoveT);
       this.dir = 0;
       this.ext = this.lastPos;
       this.leaveT = null;
     }
   }
 
+  private endMove(t: number) {
+    const m = this.moves[this.moves.length - 1];
+    if (m && m.t1 === Infinity) m.t1 = Math.max(m.t0, t);
+  }
+
+  /**
+   * A note that reaches the hit line while you are already moving its way
+   * counts, even if the move began before the window: on screen, a hit looks
+   * like "my trail is heading into the box when the note gets there", and
+   * players start a little early to get there in time. It is credited as the
+   * earliest allowed hit, so the timing stats still show it was early.
+   */
+  private creditHeld(now: number) {
+    while (this.moves.length && this.moves[0].t1 < now - 2) this.moves.shift();
+    for (let i = this.open; i < this.strokes.length; i++) {
+      const st = this.strokes[i];
+      if (st.t0 > now) break;
+      if (this.results[i].judgement !== null) continue;
+      const early = st.t0 - MATCH_WINDOW;
+      const m = this.moves.find((m) => !m.used && m.dir === st.dir && m.t0 < early && m.t1 >= early);
+      if (m) this.hit(i, m, -MATCH_WINDOW);
+    }
+  }
+
+  private hit(i: number, m: Move, delta: number) {
+    m.used = true;
+    const r = this.results[i];
+    r.deltaMs = Math.round(delta * 1000);
+    r.judgement = judge(r.deltaMs);
+    if (r.judgement === 'miss') this.combo = 0;
+    else this.bestCombo = Math.max(this.bestCombo, ++this.combo);
+    this.onJudge?.(i, r);
+  }
+
   private onset(dir: 1 | -1, t: number) {
+    this.endMove(t);
+    const move: Move = { dir, t0: t, t1: Infinity, used: false };
+    this.moves.push(move);
     let best = -1;
     let bestDist = Infinity;
     for (let i = this.open; i < this.strokes.length; i++) {
@@ -215,14 +266,8 @@ export class Scorer {
         bestDist = dist;
       }
     }
-    if (best < 0) return; // a move with no target near it: ignored
-
-    const r = this.results[best];
-    r.deltaMs = Math.round((t - this.strokes[best].t0) * 1000);
-    r.judgement = judge(r.deltaMs);
-    if (r.judgement === 'miss') this.combo = 0;
-    else this.bestCombo = Math.max(this.bestCombo, ++this.combo);
-    this.onJudge?.(best, r);
+    // No note near it yet: kept, it may still be credited by creditHeld().
+    if (best >= 0) this.hit(best, move, t - this.strokes[best].t0);
   }
 
   /** Time-weighted share of the stroke where the fader matched (open for sound, closed for silent). */

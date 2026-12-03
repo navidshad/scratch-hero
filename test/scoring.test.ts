@@ -69,4 +69,10 @@ describe('Scorer', () => {
     const sc = play('FBFB', 90, 0, () => 1, 0.3, 0.6);
     expect(sc.results.every((r) => r.deltaMs !== null)).toBe(true);
   });
+
+  it('counts a note when you are already moving its way as it arrives (started early)', () => {
+    // At 85 BPM each eighth move lasts 350 ms, so starting 250 ms early means still moving at each note.
+    const sc = play('F.B.', 85, -0.25, () => 1, 0.3);
+    expect(sc.results.every((r) => r.judgement !== 'miss')).toBe(true);
+  });
 });
