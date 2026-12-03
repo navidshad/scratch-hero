@@ -15,7 +15,7 @@ Plug in a DJ controller (or use the keyboard). Notes fall in two columns, pull a
 - [How to play](#how-to-play)
 - [Lessons](#lessons)
 - [How it works](#how-it-works)
-- [Development](#development)
+- [Run it yourself](#run-it-yourself)
 - [Contributing](#contributing)
 - [License](#license)
 
@@ -88,64 +88,20 @@ Rhythms follow plain music-teaching order: quarters, eighths, rests and off-beat
 
 ## How it works
 
-| Part | How |
-|---|---|
-| **Input** | [Web MIDI API](https://developer.mozilla.org/en-US/docs/Web/API/Web_MIDI_API) reads the jog wheel and crossfader. Each controller sends different messages, so a "learn" step builds a map, saved in `localStorage`. |
-| **Sound** | Web Audio. The jog plays a voice sample forward or backward at the jog's speed; the fader sets the volume. |
-| **Music** | Recorded drum loops (CC0, from Freesound; see [`src/audio/loops/CREDITS.md`](src/audio/loops/CREDITS.md)), sped up or slowed down to your tempo, plus a synth groove and a metronome. |
-| **Scoring** | Finds where each move starts, matches it to the nearest note, and judges timing (ms early or late) and direction, then checks the fader during the move. The size of the move does not count. |
+Everything runs in the browser, with no server and no account. The app reads your controller over Web MIDI, plays the scratch sound with Web Audio at the speed you turn the jog, and scores each move by when it starts and which way it goes. The backing loops are CC0 drum loops from Freesound ([credits](src/audio/loops/CREDITS.md)), sped up or slowed down to match your tempo.
 
-## Development
+## Run it yourself
 
 ```bash
 npm install
 npm run dev      # http://localhost:5173
-npm test         # unit tests
-npm run build    # static site in dist/
 ```
 
-**Deploy:** push to `main`. [`.github/workflows/pages.yml`](.github/workflows/pages.yml) tests, builds and publishes to GitHub Pages (set **Settings → Pages → Source** to *GitHub Actions* once).
-
-### Code map
-
-| Path | What it does |
-|---|---|
-| `src/screens/` | Connect, Lessons, Practice, Results, How-to |
-| `src/nav.ts` | App menu (slide-out drawer) |
-| `src/music/catalog.ts` | Scratch types and exercises |
-| `src/music/patterns.ts` | Step code → target strokes, endless loops |
-| `src/music/notation.ts` | Step code → notes and rests for the staff |
-| `src/game/lane.ts` | Falling lane: note columns, jog trail, hit effects |
-| `src/game/staff.ts` | One-line rhythm staff |
-| `src/game/ghost.ts` | Ghost cursor: where your hands are in the rhythm |
-| `src/game/scoring.ts` | Finds push/pull onsets, matches them to notes, judges timing and fader |
-| `src/input/` | MIDI and keyboard input, controller "learn", presets, sample recorder |
-| `src/input/virtual/` | Virtual player used by Listen |
-| `src/audio/` | Scratch sound, voices, backing tracks |
-
-### Step code
-
-Exercises are written as step code in `src/music/catalog.ts`. One character is one step; a bar has 16 steps (16th notes) or 12 (triplets). Spaces are ignored.
-
-| Char | Meaning |
-|---|---|
-| `F` / `B` | Push / pull with sound (fader open) |
-| `f` / `b` | Push / pull with the fader closed |
-| `.` | Hold: the note or rest before goes on |
-| `-` | Rest: the record stops |
-
-Examples: Baby in eighths `F.B. F.B. F.B. F.B.` · Forward on the beat `Fb.. Fb.. Fb.. Fb..` · Triplet tear `FBB FBB FBB FBB`.
-
-### Design
-
-- UI design (Connect, Practice, Results): https://claude.ai/artifact/6XfaWDdTDEgZQYZ3spxKgH
-- Rhythm reference (each scratch on a 16-step grid, with sound): https://claude.ai/artifact/BDBN4YQy14ZHBABwCUH9Lk
-
-Style: background `#0b0d12`, lane `#0f121a`, record blue `#38bdf8`, fader amber `#fbbf24`, good green `#34d399`. Fonts: Space Grotesk (titles, numbers) and Inter (text).
+Pushing to `main` deploys the site to GitHub Pages.
 
 ## Contributing
 
-Issues and pull requests are welcome. **Controller presets are a great first contribution**: add yours to `src/input/presets.ts` so others can plug in and play.
+Issues and pull requests are welcome. Support for more DJ controllers is a great first contribution, so others can plug in and play.
 
 ## License
 
