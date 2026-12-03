@@ -233,7 +233,11 @@ export const practiceScreen: Screen = (root, param) => {
     lane.reset();
     ghost = new Ghost(strokes);
     scorer!.onMove = (dir, t, note) => ghost!.move(dir, t, note);
-    scorer!.onJudge = (i, r) => lane.judged(i, strokes[i], r.judgement!, clock.now());
+    scorer!.onJudge = (i, r) => {
+      const now = clock.now();
+      lane.judged(i, strokes[i], r.judgement!, now, r.wrongWay ? 'WRONG WAY' : undefined);
+      if (r.wrongWay) ghost!.wrong(now);
+    };
     clock.start(COUNT_IN_BEATS * beatSec());
     eng.startBeat(clock, settings.bpm, COUNT_IN_BEATS, grooveById(settings.groove));
     running = true;

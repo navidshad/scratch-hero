@@ -50,6 +50,11 @@ export class Ghost {
     }
   }
 
+  /** The scorer found a move that went the wrong way for its note. */
+  wrong(t: number): void {
+    this.wrongAt = t;
+  }
+
   /** Where to draw the ghost at song time `now`, or null to hide it. */
   state(now: number, beatSec: number): GhostState | null {
     const st = this.strokes[this.note];

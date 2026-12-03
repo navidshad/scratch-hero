@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Sample } from '../src/input/types';
-import { buildStrokes } from '../src/music/patterns';
+import { buildLoop, buildStrokes, loopSeconds, loopStrokes, type Stroke } from '../src/music/patterns';
 import { Scorer } from '../src/game/scoring';
 
 /** Simulate a player following the target, shifted by `offset` seconds. */
@@ -22,6 +22,29 @@ function play(beat: string, bpm: number, offset: number, faderFor: (sound: boole
     sc.update(t);
   }
   return sc;
+}
+
+/** A planned hand move: start time (s), direction, length (s), size (strokes). */
+type Hand = { t: number; dir: 1 | -1; dur: number; amp: number };
+
+/** Play the given hand moves against `bars` (one loop, repeated `loops` times) and score them. */
+function perform(bars: string[], bpm: number, hands: Hand[], loops = 1) {
+  const loop = buildLoop(bars, bpm);
+  const L = loopSeconds(bars, bpm);
+  const strokes: Stroke[] = [];
+  const samples: Sample[] = [];
+  const sc = new Scorer(strokes, samples);
+  for (let n = 0; n < loops; n++) sc.add(loopStrokes(loop, L, n));
+  const end = L * loops + 0.6;
+  for (let t = -0.2; t <= end; t += 0.004) {
+    let pos = 0;
+    for (const h of hands) if (t > h.t) pos += h.dir * h.amp * Math.min(1, (t - h.t) / h.dur);
+    const s = { t, pos, fader: 1 };
+    samples.push(s);
+    sc.feed(s);
+    sc.update(t);
+  }
+  return { sc, strokes };
 }
 
 describe('Scorer', () => {
@@ -74,5 +97,46 @@ describe('Scorer', () => {
     // At 85 BPM each eighth move lasts 350 ms, so starting 250 ms early means still moving at each note.
     const sc = play('F.B.', 85, -0.25, () => 1, 0.3);
     expect(sc.results.every((r) => r.judgement !== 'miss')).toBe(true);
+  });
+
+  describe('direction', () => {
+    // Tear 1 at 85 BPM: push, push, pull on 1, the & of 1, and 2 (eighths are 353 ms apart).
+    const bars = ['F.F. B... F.F. B...'];
+    const bpm = 85;
+    const e8 = 30 / bpm;
+    const notes = [0, 1, 2, 4, 5, 6].map((k) => k * e8);
+
+    it('a push where a pull is due is wrong, even with the hand coming back between pushes', () => {
+      // Push on every note; bring the record back halfway to the next note.
+      const hands: Hand[] = notes.flatMap((t) => [
+        { t, dir: 1 as const, dur: 0.06, amp: 0.25 },
+        { t: t + e8 / 2, dir: -1 as const, dur: 0.06, amp: 0.25 },
+      ]);
+      const { sc, strokes } = perform(bars, bpm, hands);
+      strokes.forEach((st, i) => {
+        if (st.dir === -1) expect(sc.results[i].judgement, `pull note ${i}`).toBe('miss');
+        else expect(sc.results[i].judgement, `push note ${i}`).not.toBe('miss');
+      });
+    });
+
+    it('a push where a pull is due is wrong when the hand keeps pushing (no return)', () => {
+      const hands: Hand[] = notes.map((t) => ({ t, dir: 1, dur: 0.06, amp: 0.25 }));
+      const { sc, strokes } = perform(bars, bpm, hands);
+      strokes.forEach((st, i) => {
+        if (st.dir === -1) expect(sc.results[i].judgement, `pull note ${i}`).toBe('miss');
+      });
+    });
+
+    it('the right moves still all count, also when a little early or late', () => {
+      const offs = [0, -0.06, 0.05, 0.08, -0.1, 0.03];
+      const hands: Hand[] = [0, 1, 2, 3, 4, 5].map((i) => ({
+        t: notes[i] + offs[i],
+        dir: [1, 1, -1, 1, 1, -1][i] as 1 | -1,
+        dur: 0.1,
+        amp: 0.2,
+      }));
+      const { sc } = perform(bars, bpm, hands);
+      expect(sc.results.map((r) => r.judgement)).not.toContain('miss');
+    });
   });
 });

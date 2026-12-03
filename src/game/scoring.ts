@@ -25,7 +25,11 @@ export interface StrokeResult {
   deltaMs: number | null;
   /** Share of the stroke (0..1) where the fader was where it should be. null until the stroke is over. */
   faderScore: number | null;
+  /** Missed because the move nearest the note went the other way. */
+  wrongWay: boolean;
 }
+
+const emptyResult = (): StrokeResult => ({ judgement: null, deltaMs: null, faderScore: null, wrongWay: false });
 
 export interface Summary {
   total: number;
@@ -41,6 +45,8 @@ export interface Summary {
   leakySilent: number;
   /** Sound strokes where the fader was closed. */
   mutedSound: number;
+  /** Notes missed by moving the wrong way (a push where a pull was due, or back). */
+  wrongWay: number;
   bestCombo: number;
 }
 
@@ -56,6 +62,11 @@ const MOVE = 0.05;
  * stroke is called a miss this much later than the match window.
  */
 const DETECT_GRACE = 0.25;
+/**
+ * How long (s) to wait after a candidate move before trusting that no move
+ * nearer the note is still coming (a move is seen a little after it starts).
+ */
+const SETTLE = 0.06;
 /** Smaller changes are treated as noise. */
 const EPS = 0.01;
 /** No movement for this long (s) = the hand stopped. */
@@ -71,6 +82,14 @@ interface Move {
   used: boolean;
 }
 
+/** A move that could be the one meant for a note, and how far from it (s). */
+interface Candidate {
+  move: Move;
+  dist: number;
+  /** Began before the window and was still going when the note arrived. */
+  held: boolean;
+}
+
 /**
  * Turns the stream of input samples into stroke onsets and matches them
  * against the target strokes as the song plays.
@@ -82,9 +101,8 @@ export class Scorer {
   /** Called when a stroke gets its timing judgement (hit or miss). */
   onJudge: ((index: number, r: StrokeResult) => void) | null = null;
   /**
-   * Called for every move the player makes (`t` = when it began), with the
-   * note it was credited to, or null if none (yet). A move that started
-   * early can be reported again later, once creditHeld() gives it a note.
+   * Called for every move the player makes (`t` = when it began) with note
+   * null, then again with the note's index once it is credited to one.
    */
   onMove: ((dir: 1 | -1, t: number, note: number | null) => void) | null = null;
 
@@ -107,14 +125,14 @@ export class Scorer {
     private strokes: Stroke[],
     private samples: Sample[],
   ) {
-    this.results = strokes.map(() => ({ judgement: null, deltaMs: null, faderScore: null }));
+    this.results = strokes.map(emptyResult);
   }
 
   /** Add more target strokes (the next loop of an endless run). Must come after the ones already there. */
   add(more: Stroke[]): void {
     for (const st of more) {
       this.strokes.push(st);
-      this.results.push({ judgement: null, deltaMs: null, faderScore: null });
+      this.results.push(emptyResult());
     }
   }
 
@@ -163,7 +181,7 @@ export class Scorer {
   /** Call every frame: closes strokes whose time has passed. */
   update(now: number): void {
     this.checkRest(now);
-    this.creditHeld(now);
+    this.decide(now);
     for (let i = this.open; i < this.strokes.length; i++) {
       const st = this.strokes[i];
       if (st.t0 + MATCH_WINDOW + DETECT_GRACE >= now) break;
@@ -209,6 +227,7 @@ export class Scorer {
       faderPct: 100 * avg(faders),
       leakySilent,
       mutedSound,
+      wrongWay: this.results.filter((r) => r.wrongWay).length,
       bestCombo: this.bestCombo,
     };
   }
@@ -228,25 +247,47 @@ export class Scorer {
   }
 
   /**
-   * A note that reaches the hit line while you are already moving its way
-   * counts, even if the move began before the window: on screen, a hit looks
-   * like "my trail is heading into the box when the note gets there", and
-   * players start a little early to get there in time. It is credited as the
-   * earliest allowed hit, so the timing stats still show it was early.
+   * Judge each note by the move nearest to it, whichever way that move goes.
+   *
+   * If a move began before the window and was still going when the note
+   * arrived ("held"), that is what the hand was doing at the note, and it
+   * decides (players start a little early to get there in time; it counts as
+   * the earliest allowed hit). Otherwise the move that began nearest the note,
+   * within MATCH_WINDOW, decides. If it went the note's way, it is a hit; if
+   * not, the note is missed the wrong way. So a push where a pull is due is
+   * caught even when the hand pulled back just before it.
+   *
+   * A move that began early is only trusted once as much time has passed
+   * after the note (plus SETTLE): until then a nearer move could still come.
    */
-  private creditHeld(now: number) {
+  private decide(now: number) {
     while (this.moves.length && this.moves[0].t1 < now - 2) this.moves.shift();
     for (let i = this.open; i < this.strokes.length; i++) {
       const st = this.strokes[i];
-      if (st.t0 > now) break;
+      if (st.t0 - MATCH_WINDOW > now) break;
       if (this.results[i].judgement !== null) continue;
-      const early = st.t0 - MATCH_WINDOW;
-      const m = this.moves.find((m) => !m.used && m.dir === st.dir && m.t0 < early && m.t1 >= early);
-      if (m) {
-        this.hit(i, m, -MATCH_WINDOW);
-        this.onMove?.(m.dir, m.t0, i);
-      }
+      const c = this.nearest(st);
+      if (!c) continue;
+      const wait = c.held || c.move.t0 >= st.t0 ? 0 : c.dist;
+      if (now < st.t0 + wait + SETTLE) continue;
+      if (c.move.dir === st.dir) this.hit(i, c.move, c.held ? -MATCH_WINDOW : c.move.t0 - st.t0);
+      else this.wrong(i, c.move.t0 - st.t0);
     }
+  }
+
+  private nearest(st: Stroke): Candidate | null {
+    let best: Candidate | null = null;
+    for (const m of this.moves) {
+      if (m.used) continue;
+      const d = m.t0 - st.t0;
+      // Only one move can be going at the note's time; it decides.
+      if (d < -MATCH_WINDOW && m.t1 > st.t0) return { move: m, dist: MATCH_WINDOW, held: true };
+      if (Math.abs(d) > MATCH_WINDOW) continue;
+      const c: Candidate = { move: m, dist: Math.abs(d), held: false };
+      // Nearer wins; on a tie, the move going the note's way.
+      if (!best || c.dist < best.dist || (c.dist === best.dist && m.dir === st.dir && best.move.dir !== st.dir)) best = c;
+    }
+    return best;
   }
 
   private hit(i: number, m: Move, delta: number) {
@@ -257,27 +298,23 @@ export class Scorer {
     if (r.judgement === 'miss') this.combo = 0;
     else this.bestCombo = Math.max(this.bestCombo, ++this.combo);
     this.onJudge?.(i, r);
+    this.onMove?.(m.dir, m.t0, i);
+  }
+
+  /** The move nearest the note went the other way. It stays free for its own note. */
+  private wrong(i: number, delta: number) {
+    const r = this.results[i];
+    r.deltaMs = Math.round(delta * 1000);
+    r.judgement = 'miss';
+    r.wrongWay = true;
+    this.combo = 0;
+    this.onJudge?.(i, r);
   }
 
   private onset(dir: 1 | -1, t: number) {
     this.endMove(t);
-    const move: Move = { dir, t0: t, t1: Infinity, used: false };
-    this.moves.push(move);
-    let best = -1;
-    let bestDist = Infinity;
-    for (let i = this.open; i < this.strokes.length; i++) {
-      const st = this.strokes[i];
-      if (st.t0 > t + MATCH_WINDOW) break;
-      if (st.dir !== dir || this.results[i].judgement !== null) continue;
-      const dist = Math.abs(t - st.t0);
-      if (dist <= MATCH_WINDOW && dist < bestDist) {
-        best = i;
-        bestDist = dist;
-      }
-    }
-    // No note near it yet: kept, it may still be credited by creditHeld().
-    if (best >= 0) this.hit(best, move, t - this.strokes[best].t0);
-    this.onMove?.(dir, t, best >= 0 ? best : null);
+    this.moves.push({ dir, t0: t, t1: Infinity, used: false });
+    this.onMove?.(dir, t, null);
   }
 
   /** Time-weighted share of the stroke where the fader matched (open for sound, closed for silent). */

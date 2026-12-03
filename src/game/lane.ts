@@ -135,10 +135,10 @@ export class Lane {
   }
 
   /** A stroke was judged at song time `at`: pop the note and throw confetti. */
-  judged(index: number, stroke: Stroke, judgement: Judgement, at: number): void {
+  judged(index: number, stroke: Stroke, judgement: Judgement, at: number, label?: string): void {
     const x = colX(stroke.dir);
     this.hits.set(index, { judgement, at });
-    this.popup = { text: judgement.toUpperCase(), color: judgeColor(judgement), x, at };
+    this.popup = { text: label ?? judgement.toUpperCase(), color: judgeColor(judgement), x, at };
     if (judgement === 'miss') return;
     const n = judgement === 'perfect' ? 22 : 10;
     for (let i = 0; i < n; i++) {

@@ -119,6 +119,7 @@ function histogram(deltas: number[]) {
 
 function tips(s: Summary, bpm: number): string[] {
   const out: string[] = [];
+  if (s.wrongWay > 1) out.push(`${s.wrongWay} notes went the wrong way. Watch the arrows: → push, ← pull.`);
   if (s.total && s.miss / s.total > 0.3) out.push(`Many moves were missed. Try it slower, at ${Math.max(60, bpm - 10)} BPM.`);
   const avg = Math.round(s.avgDeltaMs);
   if (avg > 15) out.push(`You were about ${avg} ms late on average. Start each move a little earlier.`);

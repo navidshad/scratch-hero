@@ -22,7 +22,7 @@ How far you turn the jog is **your choice**: a short note needs only a small mov
 
 - **Notes** fall in two columns: `← PULL` on the left, `PUSH →` on the right. A solid note = fader open, a dashed outline = fader closed. The thin tail shows how long the move lasts.
 - **Your trail** (the jog's footprint) swings toward the column you move to, then drifts back to the middle when the record stops. Its **ink** follows the fader: open = bold, closed = faint.
-- A note is **hit** when you move its way within ±180 ms of it reaching the **white hit line**, or are already moving its way when it gets there (starting a bit early is fine). A hit pops with confetti; a miss turns red and falls through.
+- A note is judged by **what your hand does nearest to it**: the move you are in the middle of when it reaches the **white hit line** (starting a bit early is fine), or else the move that starts nearest it, within ±180 ms. If that move goes the note's way, it's a hit and pops with confetti. If it goes the other way (a push where a pull is due), the note is missed: **WRONG WAY**. Other misses turn red and fall through.
 
 Example, **Chirp**: a solid push note (fader open), then a dashed pull note (fader closed).
 
@@ -67,7 +67,7 @@ The backing tracks (Boom bap, Funky breaks, Lo-fi, Half-time, or a plain metrono
 - **Input**: [Web MIDI API](https://developer.mozilla.org/en-US/docs/Web/API/Web_MIDI_API). Read jog wheel (direction, speed, touch) and crossfader position.
 - **Mapping**: every controller sends different MIDI messages, so the app has a "learn" step and saves the map in `localStorage`.
 - **Sound**: Web Audio. Play a sample forward/backward at the jog speed, volume from the fader.
-- **Scoring**: find where each move starts (a turn-around, or moving again after a stop) and compare it with the note in time (ms early/late) and direction (a move already under way when the note arrives also counts); then check the fader (ink) during the move. The size of the move does not count.
+- **Scoring**: find where each move starts (a turn-around, or moving again after a stop) and compare it with the note in time (ms early/late) and direction (the move under way when the note arrives, or else the nearest one, decides; the wrong way is a miss); then check the fader (ink) during the move. The size of the move does not count.
 - **No backend.** Static site, deploy to GitHub Pages.
 
 ### Browser support
