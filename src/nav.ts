@@ -1,4 +1,4 @@
-import { LOGO } from './app';
+import { LOGO, MENU_ICON } from './app';
 import { exerciseById, exercisesFor, SCRATCH_TYPES, scratchById } from './music/catalog';
 import { loadSettings } from './storage';
 
@@ -7,6 +7,10 @@ import { loadSettings } from './storage';
  * ≡ button every screen puts in its top-left corner (menuButton() in app.ts). It lives
  * outside the screens, so it is the same everywhere; add new pages to
  * PAGES below.
+ *
+ * Only the user closes it: with the ≡ button (inside the drawer it sits in
+ * the same corner) or by clicking the dimmed page. Picking an item keeps it
+ * open, so you can jump between exercises; it just updates to the new page.
  */
 
 interface Page {
@@ -44,8 +48,8 @@ export function initNav(): void {
     const lastType = scratchById(last.scratchId);
     drawer.innerHTML = `
       <div class="nav-head">
+        <button class="icon-btn menu-btn" data-menu-close aria-label="Close menu" aria-expanded="true">${MENU_ICON}</button>
         <a class="brand" href="#/connect">${LOGO}<span>SCRATCH LAB</span></a>
-        <button class="icon-btn" data-menu-close aria-label="Close menu">${icon('M5 5l10 10M15 5 5 15')}</button>
       </div>
       <ul class="nav-pages">
         ${PAGES.map(
@@ -100,7 +104,7 @@ export function initNav(): void {
     if (btn) {
       e.stopPropagation();
       isOpen() ? close() : open(btn);
-    } else if (t.closest('[data-menu-close]') || t === scrim || (isOpen() && t.closest('.nav-drawer a'))) {
+    } else if (t.closest('[data-menu-close]') || t === scrim) {
       close();
     }
   });
@@ -135,5 +139,18 @@ export function initNav(): void {
     true,
   );
 
-  window.addEventListener('hashchange', close);
+  // A new page under the open menu: redraw it to mark the new page, keeping
+  // which groups are open, where it is scrolled to, and the focused item.
+  window.addEventListener('hashchange', () => {
+    if (!isOpen()) return;
+    const openGroups = [...drawer.querySelectorAll('details[open] summary')].map((s) => s.firstChild?.textContent);
+    const focused = (document.activeElement as HTMLElement | null)?.getAttribute('href');
+    const scroll = drawer.scrollTop;
+    render();
+    drawer.querySelectorAll('details').forEach((d) => {
+      if (openGroups.includes(d.querySelector('summary')?.firstChild?.textContent)) d.open = true;
+    });
+    drawer.scrollTop = scroll;
+    if (focused) drawer.querySelector<HTMLElement>(`[href="${focused}"]`)?.focus();
+  });
 }
