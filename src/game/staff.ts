@@ -19,6 +19,7 @@ const C = {
   green: '#34d399',
   amber: '#fbbf24',
   red: '#f87171',
+  white: '#e9ecf4',
 };
 
 export interface StaffBar {
@@ -35,6 +36,8 @@ export interface StaffFrame {
   bars: StaffBar[];
   /** Playhead: which shown bar, and how far through it (0..1). null = no playhead. */
   play: { bar: number; frac: number } | null;
+  /** Ghost cursor: where the player's hands are (see game/ghost.ts). null = hidden. */
+  ghost?: { bar: number; frac: number; wrong: boolean } | null;
   /** Judgement of a move (by global index), if it has one. */
   judged?: (move: number) => Judgement | null | undefined;
 }
@@ -104,6 +107,30 @@ export class Staff {
         g.fillText(b.label, x0 + 4, 12);
       }
     });
+
+    // ghost cursor (under the playhead): a dashed line with a small diamond on top
+    if (f.ghost) {
+      const x = barX(left + f.ghost.bar * barW, barW, f.ghost.frac);
+      const col = f.ghost.wrong ? C.red : C.white;
+      g.strokeStyle = col;
+      g.fillStyle = col;
+      g.globalAlpha = f.ghost.wrong ? 0.9 : 0.55;
+      g.lineWidth = 2;
+      g.setLineDash([4, 4]);
+      g.beginPath();
+      g.moveTo(x, 24);
+      g.lineTo(x, STAFF_Y + 22);
+      g.stroke();
+      g.setLineDash([]);
+      g.beginPath();
+      g.moveTo(x, 16);
+      g.lineTo(x + 5, 21);
+      g.lineTo(x, 26);
+      g.lineTo(x - 5, 21);
+      g.closePath();
+      g.fill();
+      g.globalAlpha = 1;
+    }
 
     // playhead
     if (f.play) {

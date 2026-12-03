@@ -2,8 +2,9 @@ import { go, session, type Screen } from '../app';
 import { audio } from '../audio/engine';
 import { GROOVES, grooveById } from '../audio/grooves';
 import { Lane } from '../game/lane';
+import { Ghost } from '../game/ghost';
 import { Scorer } from '../game/scoring';
-import { Staff, type StaffBar } from '../game/staff';
+import { Staff, type StaffBar, type StaffFrame } from '../game/staff';
 import { KeyboardInput } from '../input/keyboard';
 import { getMidiAccess, listInputs, MidiInput } from '../input/midi';
 import { Recorder } from '../input/recorder';
@@ -108,6 +109,7 @@ export const practiceScreen: Screen = (root, param) => {
   let strokes: Stroke[] = [];
   let loopsBuilt = 0;
   let scorer: Scorer | null = null;
+  let ghost: Ghost | null = null;
   let running = false;
   let audioOn = false;
   let raf = 0;
@@ -141,7 +143,7 @@ export const practiceScreen: Screen = (root, param) => {
     }
   }
 
-  function staffBars(now: number): { bars: StaffBar[]; play: { bar: number; frac: number } | null } {
+  function staffBars(now: number): StaffFrame {
     const L = exercise.bars.length;
     const songBar = now < 0 ? 0 : Math.floor(now / barSec());
     const first = Math.floor(songBar / STAFF_BARS) * STAFF_BARS;
@@ -157,7 +159,14 @@ export const practiceScreen: Screen = (root, param) => {
       });
     }
     const play = running && now >= 0 ? { bar: songBar - first, frac: (now % barSec()) / barSec() } : null;
-    return { bars, play };
+    // The ghost is drawn only while it is on the bars shown.
+    const gs = running ? ghost?.state(now, beatSec()) : null;
+    let ghostAt: { bar: number; frac: number; wrong: boolean } | null = null;
+    if (gs && gs.t >= 0) {
+      const gb = Math.floor(gs.t / barSec()) - first;
+      if (gb >= 0 && gb < STAFF_BARS) ghostAt = { bar: gb, frac: (gs.t % barSec()) / barSec(), wrong: gs.wrong };
+    }
+    return { bars, play, ghost: ghostAt };
   }
 
   function renderStatic() {
@@ -222,6 +231,8 @@ export const practiceScreen: Screen = (root, param) => {
     recorder.clear();
     rebuild();
     lane.reset();
+    ghost = new Ghost(strokes);
+    scorer!.onMove = (dir, t, note) => ghost!.move(dir, t, note);
     scorer!.onJudge = (i, r) => lane.judged(i, strokes[i], r.judgement!, clock.now());
     clock.start(COUNT_IN_BEATS * beatSec());
     eng.startBeat(clock, settings.bpm, COUNT_IN_BEATS, grooveById(settings.groove));

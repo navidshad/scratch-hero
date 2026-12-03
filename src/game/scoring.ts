@@ -81,6 +81,12 @@ export class Scorer {
   bestCombo = 0;
   /** Called when a stroke gets its timing judgement (hit or miss). */
   onJudge: ((index: number, r: StrokeResult) => void) | null = null;
+  /**
+   * Called for every move the player makes (`t` = when it began), with the
+   * note it was credited to, or null if none (yet). A move that started
+   * early can be reported again later, once creditHeld() gives it a note.
+   */
+  onMove: ((dir: 1 | -1, t: number, note: number | null) => void) | null = null;
 
   // onset detector state
   private dir: 0 | 1 | -1 = 0;
@@ -236,7 +242,10 @@ export class Scorer {
       if (this.results[i].judgement !== null) continue;
       const early = st.t0 - MATCH_WINDOW;
       const m = this.moves.find((m) => !m.used && m.dir === st.dir && m.t0 < early && m.t1 >= early);
-      if (m) this.hit(i, m, -MATCH_WINDOW);
+      if (m) {
+        this.hit(i, m, -MATCH_WINDOW);
+        this.onMove?.(m.dir, m.t0, i);
+      }
     }
   }
 
@@ -268,6 +277,7 @@ export class Scorer {
     }
     // No note near it yet: kept, it may still be credited by creditHeld().
     if (best >= 0) this.hit(best, move, t - this.strokes[best].t0);
+    this.onMove?.(dir, t, best >= 0 ? best : null);
   }
 
   /** Time-weighted share of the stroke where the fader matched (open for sound, closed for silent). */

@@ -40,7 +40,7 @@ The **Lessons** screen lists every scratch type with its rhythm exercises (`src/
 
 On the practice screen the rhythm is shown twice, in sync:
 
-- **Top: one-line rhythm staff.** Notes and rests (quarters, eighths, sixteenths, triplets), `→` push / `←` pull under each note, notes in `( )` = fader closed, and the count (`1 e & a`) to say out loud. A playhead moves along it, the current note turns blue, then green / amber / red once judged.
+- **Top: one-line rhythm staff.** Notes and rests (quarters, eighths, sixteenths, triplets), `→` push / `←` pull under each note, notes in `( )` = fader closed, and the count (`1 e & a`) to say out loud. A playhead moves along it, the current note turns blue, then green / amber / red once judged. A dashed **ghost cursor** shows where your hands are in the rhythm: ahead of the playhead when you rush, waiting behind it when you're late, red after a move the wrong way.
 - **Below: the lane.** The same notes fall in the pull / push columns, with your jog trail.
 
 Scratch levels follow the usual order of public turntablism courses: record-only scratches (Baby, Drag, Tear, Scribble), then scratches the fader shapes (Forward, Backward, Stab, Chirp), then fader clicks (Transformer, Flare, Orbit, Crab: listed, but not scored yet). Scratch definitions follow Wikipedia ([Scratching](https://en.wikipedia.org/wiki/Scratching), [Turntablism](https://en.wikipedia.org/wiki/Turntablism)). Rhythms go in plain music-teaching order: quarters, eighths, rests and off-beats, sixteenths, triplets.
@@ -105,6 +105,7 @@ Deploy: push to `main`. The workflow in `.github/workflows/pages.yml` builds and
 | `src/audio/grooves.ts` | Backing track patterns |
 | `src/input/` | MIDI + keyboard sources, controller "learn", sample recorder |
 | `src/game/scoring.ts` | Finds your push/pull onsets, matches them to targets, judges timing and fader |
+| `src/game/ghost.ts` | Ghost cursor: where the player's hands are in the rhythm |
 | `src/game/lane.ts` | Canvas drawing of the falling lane: push / pull note columns, jog trail, hit effects |
 | `src/audio/engine.ts` | Metronome and scratch sound (Web Audio) |
 | `src/screens/` | Connect, Practice, Results |
