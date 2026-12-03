@@ -53,7 +53,7 @@ function controlsHelp(input: InputSource | null): string {
     input?.kind === 'midi'
       ? [
           ['Move the record', 'Turn the jog wheel'],
-          ['Open the fader', 'Slide the crossfader'],
+          ['Open the fader', 'Slide the crossfader toward the deck you scratch on'],
           ['Play / pause', `${(input as MidiInput).hasPlay ? 'Play on either deck, ' : ''}<kbd>Enter</kbd> or ▶`],
           ['Pause menu', '<kbd>Esc</kbd>'],
         ]
@@ -585,7 +585,8 @@ export const practiceScreen: Screen = (root, param) => {
     $('jog-v').textContent = lane.motion === 1 ? '→ push' : lane.motion === -1 ? '← pull' : 'still';
     // CSS places the cap from this (0 = left end, 1 = right end), at any cap size.
     $('fader-cap').style.setProperty('--f', String(st.fader));
-    $('fader-v').textContent = st.fader < 0.02 ? 'closed' : `${Math.round(st.fader * 100)}% open`;
+    const deck = st.deck ? ` · ${st.deck} deck` : '';
+    $('fader-v').textContent = (st.fader < 0.02 ? 'closed' : `${Math.round(st.fader * 100)}% open`) + deck;
   }
 
   // ── events ──

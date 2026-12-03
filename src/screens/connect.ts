@@ -157,7 +157,7 @@ export const connectScreen: Screen = (root) => {
       row.classList.add('pressed');
     };
     preview.onChange = (s) => {
-      if (map.fader) showFader(map.fader.flip ? 1 - s.fader : s.fader);
+      if (map.fader) showFader(s.faderPos ?? s.fader);
       if (map.jog) jogTurn.style.transform = `rotate(${s.jogTurns * 360}deg)`;
     };
   }

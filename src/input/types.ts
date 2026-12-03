@@ -5,8 +5,16 @@ export interface ControlState {
    * Clamped to a little past [0, 1] so the line always stays in the lane.
    */
   recordPos: number;
-  /** Crossfader, 0 = closed (no sound), 1 = open. */
+  /**
+   * How open the crossfader is for the deck being played, 0 = closed (no
+   * sound), 1 = open. On a two-deck controller each deck is open at its own
+   * end: the left deck with the fader to the left, the right deck to the right.
+   */
   fader: number;
+  /** Where the crossfader physically is, 0 = far left, 1 = far right (MIDI only). */
+  faderPos?: number;
+  /** The deck being played: the one whose jog was last touched or turned (two-deck maps only). */
+  deck?: DeckSide;
   /**
    * How far the jog wheel has physically turned, in full turns (not clamped).
    * Used to draw the jog dial 1:1 with the real wheel, and (divided by
@@ -37,6 +45,21 @@ export interface InputSource {
   recenter(): void;
   dispose(): void;
 }
+
+export type DeckSide = 'left' | 'right';
+
+/**
+ * Which side each jog source is on. Presets list both decks, left first;
+ * a learned map has one jog and no known side (null: its fader works as
+ * before, open toward the right unless flipped).
+ */
+export function deckSides(map: ControllerMap): (DeckSide | null)[] {
+  const n = map.jog?.sources.length ?? 0;
+  return Array.from({ length: n }, (_, i) => (n < 2 ? null : i === 0 ? 'left' : 'right'));
+}
+
+/** How open the fader is at physical position `pos` (0 = left) for `deck` (null = open to the right). */
+export const faderOpen = (pos: number, deck: DeckSide | null) => (deck === 'left' ? 1 - pos : pos);
 
 export const POS_MIN = -0.1;
 export const POS_MAX = 1.1;

@@ -1,6 +1,9 @@
 import {
   clampPos,
+  deckSides,
+  faderOpen,
   STROKE_TURNS,
+  type DeckSide,
   type ControlState,
   type ControllerMap,
   type InputSource,
@@ -77,12 +80,29 @@ export class MidiInput implements InputSource {
   private s: ControlState = { recordPos: 0, fader: 0, touch: false, jogTurns: 0 };
   private msb = 0;
   private lsb = 0;
+  /** The crossfader's physical position (flip applied), 0 = left; null until it first reports. */
+  private pos: number | null = null;
+  /** Side of each jog source (see deckSides), and the deck being played. */
+  private sides: (DeckSide | null)[];
+  private deck: DeckSide | null;
 
   constructor(
     private input: MidiPort,
     private map: ControllerMap,
   ) {
+    this.sides = deckSides(map);
+    this.deck = this.sides[0] ?? null;
+    if (this.deck) this.s = { ...this.s, deck: this.deck };
     input.addEventListener('midimessage', this.onMsg);
+  }
+
+  /** Play this deck from now on: the fader opens at its end. */
+  private useDeck(ch: number): ControlState | null {
+    const i = this.map.jog?.sources.findIndex((j) => j.ch === ch) ?? -1;
+    const side = this.sides[i];
+    if (!side || side === this.deck) return null;
+    this.deck = side;
+    return { ...this.s, deck: side, fader: this.pos === null ? 0 : faderOpen(this.pos, side) };
   }
 
   state(): ControlState {
@@ -110,15 +130,18 @@ export class MidiInput implements InputSource {
         this.lsb = 0;
       } else this.lsb = m.value;
       const v = fader.lsb === null ? this.msb / 127 : faderValue(this.msb, this.lsb);
-      next = { ...this.s, fader: fader.flip ? 1 - v : v };
+      this.pos = fader.flip ? 1 - v : v;
+      next = { ...this.s, faderPos: v, fader: faderOpen(this.pos, this.deck) };
     } else if (m.type === 'cc' && jog && jog.sources.some((j) => j.ch === m.ch && j.cc.includes(m.cc))) {
       const turns = relDelta(m.value, jog.encoding) / jog.ticksPerTurn;
+      this.s = this.useDeck(m.ch) ?? this.s;
       next = {
         ...this.s,
         jogTurns: this.s.jogTurns + turns,
         recordPos: clampPos(this.s.recordPos + turns / STROKE_TURNS),
       };
     } else if (m.type === 'note' && touch.some((t) => t.ch === m.ch && t.note === m.note)) {
+      if (m.on) this.s = this.useDeck(m.ch) ?? this.s;
       next = { ...this.s, touch: m.on };
     } else if (m.type === 'note' && m.on && this.map.play?.some((p) => p.ch === m.ch && p.note === m.note)) {
       this.onPlay?.();
