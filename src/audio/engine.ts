@@ -22,6 +22,8 @@ export class AudioEngine {
   private lastPos = 0;
   private lastT = 0;
   private vel = 0;
+  /** The next updateVoice() only takes the position in (no jump from an old one). */
+  private fresh = true;
 
   constructor() {
     this.ctx = new AudioContext({ latencyHint: 'interactive' });
@@ -94,6 +96,12 @@ export class AudioEngine {
   updateVoice(pos: number, fader: number): void {
     if (!this.voice) return;
     const t = this.ctx.currentTime;
+    if (this.fresh) {
+      this.fresh = false;
+      this.lastPos = pos;
+      this.lastT = t;
+      return;
+    }
     const dt = t - this.lastT;
     if (dt <= 0) return;
     const raw = (pos - this.lastPos) / dt;
@@ -107,6 +115,20 @@ export class AudioEngine {
     for (const s of this.voice.srcs) s.playbackRate.setTargetAtTime(rate, t, 0.01);
     this.voice.fwd.gain.setTargetAtTime(this.vel > 0 ? level : 0, t, 0.008);
     this.voice.rev.gain.setTargetAtTime(this.vel < 0 ? level : 0, t, 0.008);
+  }
+
+  /**
+   * Silence the voice and forget the record speed. Call when a new source of
+   * record positions takes over (the rhythm demo, then the player's controller),
+   * so the jump between their positions is not heard as a fast move.
+   */
+  resetVoice(): void {
+    this.vel = 0;
+    this.fresh = true;
+    if (!this.voice) return;
+    const t = this.ctx.currentTime;
+    this.voice.fwd.gain.setTargetAtTime(0, t, 0.008);
+    this.voice.rev.gain.setTargetAtTime(0, t, 0.008);
   }
 
   private click(t: number, high: boolean) {

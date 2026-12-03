@@ -1,4 +1,5 @@
-import { go, menuButton, session, type Screen } from '../app';
+import { go, LISTEN_ICON, menuButton, session, STOP_ICON, type Screen } from '../app';
+import { RhythmDemo, stopDemo } from '../audio/demo';
 import { audio } from '../audio/engine';
 import { GROOVES, grooveById } from '../audio/grooves';
 import { Lane } from '../game/lane';
@@ -112,6 +113,7 @@ export const practiceScreen: Screen = (root, param) => {
           <span class="notice hidden" id="msg-notice"></span>
           <div class="pause-actions">
             <button class="btn primary" id="msg-play">${PLAY_ICON}<span>Play</span></button>
+            <button class="btn" id="msg-listen" aria-pressed="false">${LISTEN_ICON}<span>Listen</span></button>
           </div>
           <span class="keys" id="msg-keys"></span>
         </div>
@@ -214,6 +216,9 @@ export const practiceScreen: Screen = (root, param) => {
   /** A problem to show on the start overlay (e.g. the controller is missing). */
   let notice = '';
   let raf = 0;
+  /** Listen: the computer plays the rhythm (before a run). Its song time, or null. */
+  let demo: RhythmDemo | null = null;
+  let demoNow = 0;
 
   const beatSec = () => 60 / settings.bpm;
   const barSec = () => BEATS_PER_BAR * beatSec();
@@ -259,7 +264,7 @@ export const practiceScreen: Screen = (root, param) => {
         label: running ? (li === 0 ? `Loop ${n + 1}` : undefined) : undefined,
       });
     }
-    const play = running && now >= 0 ? { bar: songBar - first, frac: (now % barSec()) / barSec() } : null;
+    const play = (running || demo) && now >= 0 ? { bar: songBar - first, frac: (now % barSec()) / barSec() } : null;
     // The ghost is drawn only while it is on the bars shown.
     const gs = running ? ghost?.state(now, beatSec()) : null;
     let ghostAt: { bar: number; frac: number; wrong: boolean } | null = null;
@@ -351,6 +356,7 @@ export const practiceScreen: Screen = (root, param) => {
   }
 
   async function start() {
+    stopDemo();
     showPanel(false); // the drawer would cover the lane
     await eng.resume();
     audioOn = true;
@@ -444,9 +450,13 @@ export const practiceScreen: Screen = (root, param) => {
         if (now >= settings.lengthSec && !paused) return stop(true);
       }
       $('loops').textContent = now >= 0 ? `Loop ${Math.floor(now / loopSec()) + 1}` : 'Get ready';
+    } else if (demo) {
+      now = demoNow;
+      addLoops(now);
     }
 
-    if (audioOn) eng.updateVoice(travel(st), st.fader);
+    // While the demo plays, it drives the voice.
+    if (audioOn && !demo) eng.updateVoice(travel(st), st.fader);
     const past = lane.visibleRange(settings.bpm).past;
     lane.draw({
       now,
@@ -523,6 +533,25 @@ export const practiceScreen: Screen = (root, param) => {
   const toggle = () => (!running ? start() : paused ? resume() : pause());
   $('play').addEventListener('click', toggle);
   $('msg-play').addEventListener('click', toggle);
+  const setListen = (on: boolean) => {
+    const b = $('msg-listen');
+    b.innerHTML = on ? `${STOP_ICON}<span>Stop</span>` : `${LISTEN_ICON}<span>Listen</span>`;
+    b.setAttribute('aria-pressed', String(on));
+  };
+  /** Hear the rhythm first: the computer plays it twice at the session tempo and music. */
+  $('msg-listen').addEventListener('click', () => {
+    if (demo) return stopDemo();
+    const d = new RhythmDemo(exercise, settings.bpm, grooveById(settings.groove));
+    d.onFrame = (now) => (demoNow = now);
+    d.onEnd = () => {
+      if (demo === d) demo = null;
+      setListen(false);
+    };
+    demo = d;
+    demoNow = -beatSec();
+    setListen(true);
+    void d.start();
+  });
   $('resume').addEventListener('click', resume);
   $('restart').addEventListener('click', () => {
     stop(false);
@@ -542,6 +571,7 @@ export const practiceScreen: Screen = (root, param) => {
     }),
   );
   const setBpm = (bpm: number) => {
+    stopDemo(); // it plays at the old tempo
     settings = saveSettings({ bpm: Math.min(BPM_MAX, Math.max(BPM_MIN, bpm)) });
     rebuild();
     renderStatic();
@@ -584,6 +614,7 @@ export const practiceScreen: Screen = (root, param) => {
 
   return () => {
     cancelAnimationFrame(raf);
+    stopDemo();
     if (running) stop(false);
     input?.dispose();
     window.removeEventListener('keydown', onKey);
