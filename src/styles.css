@@ -318,6 +318,8 @@ kbd { font-family: var(--body); font-size: 12px; border: 1px solid var(--line-2)
 .session h3 { margin: 0; display: flex; justify-content: space-between; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--text-3); }
 .session h3 span { text-transform: none; letter-spacing: 0; color: var(--text-2); font-variant-numeric: tabular-nums; }
 .session .hint { margin: 0; font-size: 12px; line-height: 1.45; color: var(--text-3); }
+.voice-own { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+#voice-msg:empty { display: none; }
 .session input[type="range"] { width: 100%; accent-color: var(--blue); margin: 0; }
 .session input[type="range"]:disabled { opacity: .4; }
 .tempo { display: flex; align-items: center; justify-content: space-between; }

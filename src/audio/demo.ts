@@ -61,7 +61,8 @@ export class RhythmDemo {
     const eng = audio();
     await eng.resume();
     if (!this.playing) return; // stopped while the audio was waking up
-    eng.setVoice(loadSettings().voice);
+    await eng.setVoice(loadSettings().voice);
+    if (!this.playing) return;
     eng.resetVoice();
     this.clock.start((COUNT_IN_BEATS * 60) / this.bpm);
     this.input.start();

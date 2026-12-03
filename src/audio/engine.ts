@@ -1,6 +1,8 @@
 import type { Clock } from '../music/clock';
 import { STROKE_TURNS } from '../input/types';
 import type { Groove } from './grooves';
+import { loadCustom } from './custom-voice';
+import { mipLevels } from './mip';
 import { CUE_SEC, voiceById } from './voices';
 import workletUrl from './voice-worklet.ts?worker&url';
 
@@ -36,7 +38,8 @@ export class AudioEngine {
   private voice: { node: AudioWorkletNode; pos: AudioParam; gain: AudioParam } | null = null;
   /** Which sound is on the record (see voices.ts), and the ones made so far. */
   private voiceId = 'ahh';
-  private samples = new Map<string, Float32Array>();
+  /** Each sound made so far, as its anti-aliasing copies (see mip.ts). */
+  private samples = new Map<string, Float32Array[]>();
   private voiceLoading: Promise<void> | null = null;
   private timer = 0;
   private nextStep = 0;
@@ -63,28 +66,44 @@ export class AudioEngine {
   private async startVoice() {
     await this.ctx.audioWorklet.addModule(workletUrl);
     const node = new AudioWorkletNode(this.ctx, 'scratch-voice', { numberOfInputs: 0, outputChannelCount: [1] });
-    node.port.postMessage(this.sampleOf(this.voiceId).slice());
-    // A record standing still reads one value over and over (a DC offset): the high-pass removes it.
+    node.port.postMessage(this.levelsOf(this.voiceId));
+    // A record standing still reads one value over and over (a DC offset): the
+    // high-pass removes it. Kept low, so the growl of a slow move is still heard.
     const hp = this.ctx.createBiquadFilter();
     hp.type = 'highpass';
-    hp.frequency.value = 180;
+    hp.frequency.value = 25;
     node.connect(hp).connect(this.master);
     this.voice = { node, pos: node.parameters.get('pos')!, gain: node.parameters.get('gain')! };
     this.fresh = true;
   }
 
-  private sampleOf(id: string): Float32Array {
-    let d = this.samples.get(id);
-    if (!d) this.samples.set(id, (d = voiceById(id).make(this.ctx.sampleRate)));
-    return d;
+  /** A sound's copies for the worklet (copied: the worklet gets its own). */
+  private levelsOf(id: string): Float32Array[] {
+    let lv = this.samples.get(id);
+    if (!lv) this.samples.set(id, (lv = mipLevels(voiceById(id).make(this.ctx.sampleRate), this.ctx.sampleRate)));
+    return lv.map((l) => l.slice());
   }
 
-  /** Put another sound on the record (an id from voices.ts). */
-  setVoice(id: string): void {
+  /**
+   * Put another sound on the record: an id from voices.ts, or 'custom' for
+   * the player's own recording (falls back to the first sound if there is none).
+   */
+  async setVoice(id: string): Promise<void> {
+    if (id === 'custom' && !this.samples.has('custom')) {
+      const d = await loadCustom(this.ctx.sampleRate);
+      if (!d) id = voiceById(id).id;
+      else this.samples.set('custom', mipLevels(d, this.ctx.sampleRate));
+    }
     if (id === this.voiceId) return;
     this.voiceId = id;
-    // The worklet reads its own copy, so the one kept here stays whole.
-    this.voice?.node.port.postMessage(this.sampleOf(id).slice());
+    this.voice?.node.port.postMessage(this.levelsOf(id));
+  }
+
+  /** A new recording for 'custom' (and play it from now on). */
+  setCustomVoice(d: Float32Array): void {
+    this.samples.set('custom', mipLevels(d, this.ctx.sampleRate));
+    this.voiceId = 'custom';
+    this.voice?.node.port.postMessage(this.levelsOf('custom'));
   }
 
   /**

@@ -1,6 +1,7 @@
 import { go, LISTEN_ICON, menuButton, session, STOP_ICON, type Screen } from '../app';
 import { audio } from '../audio/engine';
 import { GROOVES, grooveById } from '../audio/grooves';
+import { fromFile, fromMic, loadCustom, RECORD_SEC, saveCustom } from '../audio/custom-voice';
 import { VOICES, voiceById } from '../audio/voices';
 import { Lane } from '../game/lane';
 import { Ghost } from '../game/ghost';
@@ -188,6 +189,13 @@ export const practiceScreen: Screen = (root, param) => {
           <div class="grooves" role="radiogroup" aria-label="Sound on the record">
             ${VOICES.map((v) => `<label class="groove"><input type="radio" name="voice" value="${v.id}"><span>${v.name}</span></label>`).join('')}
           </div>
+          <p class="hint">A real voice sounds best. Load a short sound (an “ahh”, a word) or record one: it starts where the sound starts, and stays in this browser.</p>
+          <div class="voice-own">
+            <button class="btn small" id="voice-file-btn">Load a file…</button>
+            <button class="btn small" id="voice-rec">Record ${RECORD_SEC} s</button>
+            <input type="file" id="voice-file" accept="audio/*" hidden>
+          </div>
+          <span class="hint" id="voice-msg" role="status"></span>
         </section>
         <section>
           <h3>Timing offset <span id="latency-v"></span></h3>
@@ -376,7 +384,7 @@ export const practiceScreen: Screen = (root, param) => {
   async function start(listen = false) {
     showPanel(false); // the drawer would cover the lane
     await eng.resume();
-    eng.setVoice(settings.voice);
+    await eng.setVoice(settings.voice);
     audioOn = true;
     eng.resetVoice(); // new hands: don't hear the jump to where they are
     input?.recenter();
@@ -584,10 +592,35 @@ export const practiceScreen: Screen = (root, param) => {
   );
   // The sound can change any time, even mid-run: try them while you scratch.
   root.querySelectorAll<HTMLInputElement>('input[name="voice"]').forEach((r) =>
-    r.addEventListener('change', () => {
+    r.addEventListener('change', async () => {
       settings = saveSettings({ voice: r.value });
-      eng.setVoice(settings.voice);
+      await eng.setVoice(settings.voice);
+      $('voice-msg').textContent = '';
+      if (r.value === 'custom' && !(await hasCustom())) $('voice-msg').textContent = 'No sound yet: load a file or record one.';
     }),
+  );
+  const hasCustom = async () => (await loadCustom(eng.ctx.sampleRate)) !== null;
+  /** A new sound of the player's own: keep it, put it on the record, pick it. */
+  async function useOwnSound(make: () => Promise<Float32Array>, busy: string) {
+    $('voice-msg').textContent = busy;
+    try {
+      const d = await make();
+      await saveCustom(d, eng.ctx.sampleRate);
+      eng.setCustomVoice(d);
+      settings = saveSettings({ voice: 'custom' });
+      renderSession();
+      $('voice-msg').textContent = 'Your sound is on the record. Scratch it!';
+    } catch (e) {
+      $('voice-msg').textContent = `Could not use that sound: ${e instanceof Error ? e.message : e}`;
+    }
+  }
+  $('voice-file-btn').addEventListener('click', () => $<HTMLInputElement>('voice-file').click());
+  $<HTMLInputElement>('voice-file').addEventListener('change', (e) => {
+    const file = (e.target as HTMLInputElement).files?.[0];
+    if (file) void useOwnSound(() => fromFile(file, eng.ctx), 'Loading…');
+  });
+  $('voice-rec').addEventListener('click', () =>
+    useOwnSound(() => fromMic(eng.ctx), `Recording ${RECORD_SEC} s… say “ahh” now.`),
   );
   root.querySelectorAll<HTMLInputElement>('input[name="groove"]').forEach((r) =>
     r.addEventListener('change', () => {

@@ -71,30 +71,160 @@ function bandNoise(sr: number, freq: number, q: number) {
   };
 }
 
+/**
+ * Speech, made the way a voice is (source-filter, like Klatt's formant
+ * synthesizer): a pulse train from the vocal cords, with breath noise, run
+ * through five resonators that play the throat and mouth (the formants).
+ * Small, slow wobbles in pitch and loudness (vibrato, jitter, shimmer) are
+ * what keep it from sounding like a machine.
+ */
+interface Key {
+  /** Time (s) of this point; values glide between points. */
+  t: number;
+  /** Formant frequencies F1..F5 (Hz). */
+  f: [number, number, number, number, number];
+  /** Voicing, 0 (only breath) .. 1. */
+  voice: number;
+}
+
+const FORMANT_BW = [80, 90, 120, 150, 200];
+
+/** Slowly wandering noise, about -1..1 (for jitter and shimmer). */
+function wander(sr: number, hz: number) {
+  let v = 0;
+  let target = 0;
+  let left = 0;
+  return () => {
+    if (--left <= 0) {
+      target = Math.random() * 2 - 1;
+      left = Math.floor(sr / hz);
+    }
+    v += (target - v) * (hz / sr) * 4;
+    return v;
+  };
+}
+
+function speak(
+  sr: number,
+  sec: number,
+  keys: Key[],
+  pitch: (t: number) => number,
+  extra: (t: number) => number = () => 0,
+): Float32Array {
+  const ys = FORMANT_BW.map(() => [0, 0]);
+  const jitter = wander(sr, 20);
+  const shimmer = wander(sr, 15);
+  let phase = 0;
+  let k = 0;
+  return cued(sr, sec, (t) => {
+    while (k < keys.length - 2 && t > keys[k + 1].t) k++;
+    const a = keys[k];
+    const b = keys[k + 1];
+    const u = Math.min(1, Math.max(0, (t - a.t) / (b.t - a.t || 1)));
+    // source: band-limited pulses with a natural treble roll-off
+    const f0 = pitch(t) * (1 + 0.012 * Math.sin(2 * Math.PI * 5.5 * t) + 0.008 * jitter());
+    phase += (2 * Math.PI * f0) / sr;
+    let src = 0;
+    for (let h = 1; h * f0 < 6000; h++) src += Math.sin(phase * h) / h ** 1.2;
+    const voiced = a.voice + (b.voice - a.voice) * u;
+    const breath = (Math.random() * 2 - 1) * (0.25 + 0.6 * (1 - voiced));
+    let x = (src * voiced * (1 + 0.08 * shimmer()) + breath) * 0.2;
+    // filter: five resonators in a row (Klatt's cascade)
+    for (let i = 0; i < 5; i++) {
+      const f = a.f[i] + (b.f[i] - a.f[i]) * u;
+      const r = Math.exp((-Math.PI * FORMANT_BW[i]) / sr);
+      const c = -r * r;
+      const bb = 2 * r * Math.cos((2 * Math.PI * f) / sr);
+      const y = (1 - bb - c) * x + bb * ys[i][0] + c * ys[i][1];
+      ys[i][1] = ys[i][0];
+      ys[i][0] = y;
+      x = y;
+    }
+    return x + extra(t);
+  });
+}
+
+// Vowel formants (adult male, Peterson & Barney 1952; F4/F5 typical).
+const AH: Key['f'] = [730, 1090, 2440, 3400, 4200];
+const AH_CLOSED: Key['f'] = [600, 1050, 2400, 3400, 4200];
+const EH: Key['f'] = [530, 1840, 2480, 3500, 4200];
+const R: Key['f'] = [420, 1150, 1600, 3200, 4100];
+const Y: Key['f'] = [280, 2250, 2900, 3500, 4200];
+
+/** Pitch that falls by `cents` over `sec` (scratch "ahh" samples fall ~330 cents). */
+const falling = (from: number, cents: number, sec: number) => (t: number) =>
+  from * 2 ** ((-cents / 1200) * Math.min(1, t / sec));
+
+/** Fade-in / fade-out window between t0..t1 with `edge` seconds of ramp. */
+const win = (t: number, t0: number, t1: number, edge: number) =>
+  Math.max(0, Math.min(1, (t - t0) / edge, (t1 - t) / edge));
+
 export const VOICES: Voice[] = [
   {
     id: 'ahh',
     name: 'Ahh',
-    // The classic scratch vowel, opening a little ("ah" → "aah") with a pitch
-    // that falls a bit, so a push and a pull sound different.
+    // The classic scratch vowel: a breathy onset, then "aah" opening up, the pitch falling.
+    make: (sr) =>
+      speak(
+        sr,
+        1.3,
+        [
+          { t: 0, f: AH_CLOSED, voice: 0.3 },
+          { t: 0.02, f: AH_CLOSED, voice: 1 },
+          { t: 0.35, f: AH, voice: 1 },
+          { t: 1.1, f: AH, voice: 1 },
+          { t: 1.3, f: AH, voice: 0.4 },
+        ],
+        falling(140, 330, 1.3),
+      ),
+  },
+  {
+    id: 'yeah',
+    name: 'Yeah',
+    // "Yeah": a glide from "ee" through "eh" to "ah".
+    make: (sr) =>
+      speak(
+        sr,
+        1.0,
+        [
+          { t: 0, f: Y, voice: 0.6 },
+          { t: 0.03, f: Y, voice: 1 },
+          { t: 0.12, f: EH, voice: 1 },
+          { t: 0.3, f: AH, voice: 1 },
+          { t: 0.85, f: AH, voice: 1 },
+          { t: 1.0, f: AH, voice: 0.3 },
+        ],
+        falling(150, 400, 1.0),
+      ),
+  },
+  {
+    id: 'fresh',
+    name: 'Fresh',
+    // "Fresh": a hissy f, an r, the vowel "eh", then a long "sh".
     make: (sr) => {
-      const breath = bandNoise(sr, 1200, 0.8);
-      return cued(sr, 1.4, (t) => {
-        const f0 = 125 * 2 ** (-0.25 * Math.min(1, t / 1.4)) + 10 * Math.sin(t * 7);
-        const f1 = 700 + 150 * Math.min(1, t / 0.6);
-        const v = vowel(t, f0, [
-          [f1, 250, 1],
-          [1300, 300, 0.7],
-          [2600, 500, 0.3],
-        ]);
-        return (v + 2.5 * breath()) * env(t, 1.4);
-      });
+      const f = bandNoise(sr, 6000, 0.7);
+      const sh = bandNoise(sr, 3000, 1.4);
+      return speak(
+        sr,
+        0.85,
+        [
+          { t: 0, f: R, voice: 0 },
+          { t: 0.06, f: R, voice: 0 },
+          { t: 0.08, f: R, voice: 1 },
+          { t: 0.15, f: EH, voice: 1 },
+          { t: 0.36, f: EH, voice: 1 },
+          { t: 0.42, f: EH, voice: 0 },
+          { t: 0.85, f: EH, voice: 0 },
+        ],
+        falling(145, 250, 0.4),
+        (t) => 0.5 * f() * win(t, 0, 0.08, 0.01) + 0.9 * sh() * win(t, 0.36, 0.85, 0.06) * (1 - 0.6 * Math.min(1, (t - 0.36) / 0.5)),
+      );
     },
   },
   {
     id: 'ahh-steady',
-    name: 'Ahh (steady)',
-    // The first sound of this app: one steady vowel, no fade.
+    name: 'Ahh (original)',
+    // The first sound of this app: one steady vowel made of sine waves.
     make: (sr) =>
       cued(sr, 1.2, (t) => {
         const f0 = 110 + 18 * Math.sin(t * 7);
@@ -105,29 +235,6 @@ export const VOICES: Voice[] = [
         ]);
         return (v + (Math.random() - 0.5) * 0.6) * Math.min(1, t / 0.006);
       }),
-  },
-  {
-    id: 'fresh',
-    name: 'Fresh',
-    // A spoken "fresh": a hissy f, the vowel "eh", then a long "sh".
-    make: (sr) => {
-      const f = bandNoise(sr, 5000, 0.7);
-      const sh = bandNoise(sr, 3200, 1.2);
-      return cued(sr, 0.9, (t) => {
-        const fPart = t < 0.07 ? 0.6 * f() * Math.min(1, t / 0.01) : 0;
-        const vowelOn = Math.max(0, Math.min(1, (t - 0.05) / 0.02, (0.42 - t) / 0.06));
-        const eh = vowelOn
-          ? vowelOn *
-            vowel(t, 150 - 30 * Math.min(1, t / 0.4), [
-              [550, 200, 1],
-              [1850, 300, 0.6],
-              [2600, 400, 0.25],
-            ])
-          : 0;
-        const shOn = Math.max(0, Math.min(1, (t - 0.36) / 0.05)) * (1 - Math.min(1, Math.max(0, (t - 0.6) / 0.3)));
-        return fPart * 8 + eh + shOn * sh() * 9;
-      });
-    },
   },
   {
     id: 'tone',
@@ -150,6 +257,7 @@ export const VOICES: Voice[] = [
       return cued(sr, 1.0, (t) => n() * env(t, 1.0, 0.5, 0.003));
     },
   },
+  { id: 'custom', name: 'Your sound', make: (sr) => VOICES[0].make(sr) },
 ];
 
 export const voiceById = (id: string) => VOICES.find((v) => v.id === id) ?? VOICES[0];
