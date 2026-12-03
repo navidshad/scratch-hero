@@ -39,23 +39,33 @@ Example, **Chirp**: push forward with the fader open (bold stroke to the right),
 
 Style: dark background `#0b0d12`, lane `#0f121a`, record line blue `#38bdf8`, fader amber `#fbbf24`, good green `#34d399`. Fonts: Space Grotesk (titles, numbers), Inter (text).
 
-## Scratches and rhythms
+## Lessons, scratches and rhythms
 
-Grid is one 4/4 bar, 16 steps. `F` = forward with sound, `B` = back with sound, `f`/`b` = move with fader closed, `.` = rest. One beat pattern repeats 4 times.
+The **Lessons** screen lists every scratch type with its rhythm exercises (`src/music/catalog.ts`). Each exercise is a short loop of 1–2 bars that repeats with music **until you press stop**; then you see your score.
 
-| Scratch | Rhythm | One beat |
-|---|---|---|
-| Baby | 1/8 | `F.B.` |
-| Forward | 1/4 | `F.b.` |
-| Backward | 1/4 | `f.B.` |
-| Tear | 1/8 | `F.Fb` |
-| Chirp | 1/8 | `FbFb` |
-| Transformer | 1/8 – 1/16 | `F.FF` |
-| Flare (2-click) | 1/16 | `F.FB` |
-| Crab | 1/16 | `FFFF` |
-| Scribble | 1/16+ | `FBFB` |
+On the practice screen the rhythm is shown twice, in sync:
 
-Orbit and Hydroplane have no fixed rhythm. 1-click Flare is a triplet and does not fit this grid.
+- **Top: one-line rhythm staff.** Notes and rests (quarters, eighths, sixteenths, triplets), `→` push / `←` pull under each note, notes in `( )` = fader closed, and the count (`1 e & a`) to say out loud. A playhead moves along it, the current note turns blue, then green / amber / red once judged.
+- **Below: the lane.** The record line falls from the top, as before.
+
+Scratch levels follow the usual order of public turntablism courses: record-only scratches (Baby, Drag, Tear, Scribble), then scratches the fader shapes (Forward, Backward, Stab, Chirp), then fader clicks (Transformer, Flare, Orbit, Crab: listed, but not scored yet). Scratch definitions follow Wikipedia ([Scratching](https://en.wikipedia.org/wiki/Scratching), [Turntablism](https://en.wikipedia.org/wiki/Turntablism)). Rhythms go in plain music-teaching order: quarters, eighths, rests and off-beats, sixteenths, triplets.
+
+### Step code
+
+One char = one step. A bar has 16 steps (16th notes) or 12 steps (triplets). Spaces are ignored.
+
+| Char | Meaning |
+|---|---|
+| `F` / `B` | push / pull with sound (fader open) |
+| `f` / `b` | push / pull with the fader closed |
+| `.` | hold: the note or rest before goes on |
+| `-` | rest: the record stops |
+
+Example, Baby in eighths: `F.B. F.B. F.B. F.B.` · Forward on the beat: `Fb.. Fb.. Fb.. Fb..` · Triplet tear: `FBB FBB FBB FBB`.
+
+### Music
+
+The backing tracks (Boom bap, Funky breaks, Lo-fi, Half-time, or a plain metronome) are synthesized live with Web Audio (`src/audio/grooves.ts`). There are no audio files, so there is nothing to license, and they follow the practice BPM.
 
 ## How it works (plan)
 
@@ -85,7 +95,7 @@ npm test         # unit tests (patterns, MIDI decoding, scoring)
 npm run build    # static site in dist/
 ```
 
-Keyboard mode: drag in the lane or hold `←` `→` to move the record, hold `Space` to open the fader, `Enter` to play/stop.
+Keyboard mode: drag in the lane or hold `←` `→` to move the record, hold `Space` to open the fader, `Enter` to play / stop and see the score, `Esc` to stop without a score.
 
 Deploy: push to `main`. The workflow in `.github/workflows/pages.yml` builds and publishes to GitHub Pages (set **Settings → Pages → Source** to *GitHub Actions* once).
 
@@ -93,7 +103,11 @@ Deploy: push to `main`. The workflow in `.github/workflows/pages.yml` builds and
 
 | Path | What it does |
 |---|---|
-| `src/music/patterns.ts` | Scratch table, pattern string → target strokes |
+| `src/music/catalog.ts` | Scratch types and exercises |
+| `src/music/patterns.ts` | Step code → target strokes, endless loops |
+| `src/music/notation.ts` | Step code → notes and rests for the staff |
+| `src/game/staff.ts` | Canvas drawing of the one-line rhythm staff |
+| `src/audio/grooves.ts` | Backing track patterns |
 | `src/input/` | MIDI + keyboard sources, controller "learn", sample recorder |
 | `src/game/scoring.ts` | Finds your push/pull onsets, matches them to targets, judges timing and fader |
 | `src/game/lane.ts` | Canvas drawing of the falling lane |

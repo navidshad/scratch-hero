@@ -91,7 +91,7 @@ export const connectScreen: Screen = (root) => {
 
         <div class="cta">
           <button class="btn" id="kbd">Use keyboard instead</button>
-          <button class="btn primary" id="start" disabled>Start practice</button>
+          <button class="btn primary" id="start" disabled>Choose a lesson</button>
         </div>
       </section>
     </main>`;
@@ -324,13 +324,13 @@ export const connectScreen: Screen = (root) => {
   });
   $('kbd').addEventListener('click', () => {
     saveSettings({ inputMode: 'keyboard' });
-    go('#/practice');
+    go('#/lessons');
   });
   $('start').addEventListener('click', () => {
     if (!input) return;
     saveMap(input.name ?? '', map);
     saveSettings({ inputMode: 'midi', deviceName: input.name ?? null });
-    go('#/practice');
+    go('#/lessons');
   });
 
   render();

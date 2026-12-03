@@ -1,6 +1,6 @@
 import { go, session, topbar, type Screen } from '../app';
 import type { Summary } from '../game/scoring';
-import { SCRATCHES, scratchById } from '../music/patterns';
+import { exerciseById, nextExercise, scratchById } from '../music/catalog';
 
 const STAR = (on: boolean) =>
   `<svg width="36" height="36" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l3 7 7.5.6-5.7 4.9 1.8 7.4L12 18l-6.6 3.9 1.8-7.4L1.5 9.6 9 9z" ${on ? 'fill="#fbbf24"' : 'fill="none" stroke="#4a5266" stroke-width="1.5"'}/></svg>`;
@@ -12,9 +12,11 @@ export const resultsScreen: Screen = (root) => {
     return;
   }
   const s = run.summary;
-  const scratch = scratchById(run.scratchId);
-  const idx = SCRATCHES.findIndex((x) => x.id === scratch.id);
-  const next = SCRATCHES[(idx + 1) % SCRATCHES.length];
+  const ex = exerciseById(run.exerciseId);
+  const scratch = scratchById(ex.scratchId);
+  const next = nextExercise(ex.id);
+  const nextName = `${scratchById(next.scratchId).name}: ${next.title}`;
+  const mins = `${Math.floor(run.seconds / 60)}:${String(Math.floor(run.seconds % 60)).padStart(2, '0')}`;
   const acc = Math.round(s.accuracy);
   const stars = acc >= 95 ? 3 : acc >= 85 ? 2 : acc >= 70 ? 1 : 0;
   const circ = 2 * Math.PI * 100;
@@ -22,7 +24,7 @@ export const resultsScreen: Screen = (root) => {
   const avgText = !s.deltas.length ? 'No hits yet' : Math.abs(avg) <= 5 ? 'Right on the beat' : `Average ${avg > 0 ? '+' : '−'}${Math.abs(avg)} ms ${avg > 0 ? 'late' : 'early'}`;
 
   root.innerHTML = `
-    ${topbar(`${scratch.name} · ${run.bars} bars at ${run.bpm} BPM`)}
+    ${topbar(`${scratch.name} · ${ex.title} · ${mins} at ${run.bpm} BPM`)}
     <main class="results">
       <section class="left">
         <div class="ring">
@@ -64,8 +66,9 @@ export const resultsScreen: Screen = (root) => {
         </div>
 
         <div class="cta">
-          <a class="btn" href="#/practice/${scratch.id}">Try again</a>
-          <a class="btn primary" href="#/practice/${next.id}">Next: ${next.name}</a>
+          <a class="btn" href="#/lessons">All lessons</a>
+          <a class="btn" href="#/practice/${ex.id}">Try again</a>
+          <a class="btn primary" href="#/practice/${next.id}">Next: ${nextName}</a>
         </div>
       </section>
     </main>`;

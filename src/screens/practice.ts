@@ -1,38 +1,59 @@
 import { go, session, type Screen } from '../app';
 import { audio } from '../audio/engine';
+import { GROOVES, grooveById } from '../audio/grooves';
 import { Lane } from '../game/lane';
 import { Scorer, type Judgement } from '../game/scoring';
+import { Staff, type StaffBar } from '../game/staff';
 import { KeyboardInput } from '../input/keyboard';
 import { getMidiAccess, listInputs, MidiInput } from '../input/midi';
 import { Recorder } from '../input/recorder';
 import { STROKE_TURNS, type ControlState, type InputSource } from '../input/types';
+import { EXERCISES, exerciseById, exercisesFor, SCRATCH_TYPES, scratchById, type Exercise } from '../music/catalog';
 import { Clock } from '../music/clock';
-import { BEATS_PER_BAR, buildStrokes, SCRATCHES, scratchById, type Stroke } from '../music/patterns';
+import { movesInBar } from '../music/notation';
+import { BEATS_PER_BAR, buildLoop, loopSeconds, loopStrokes, type Stroke } from '../music/patterns';
 import { loadMap, loadSettings, saveSettings } from '../storage';
 
-const BARS = 8;
 const JOG_CIRC = 2 * Math.PI * 62; // the dial's ring, r = 62
 const COUNT_IN_BEATS = BEATS_PER_BAR;
-const BPM_MIN = 60;
+const BPM_MIN = 50;
 const BPM_MAX = 140;
+/** Bars shown at once on the staff. */
+const STAFF_BARS = 2;
 
 const PLAY_ICON = `<svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 3l12 7-12 7z" fill="#06202e"/></svg>`;
 const STOP_ICON = `<svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><rect x="4" y="4" width="12" height="12" rx="2" fill="#06202e"/></svg>`;
 
+const fmtTime = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+
 export const practiceScreen: Screen = (root, param) => {
   let settings = loadSettings();
-  if (param && SCRATCHES.some((s) => s.id === param)) settings = saveSettings({ scratchId: param });
+  if (param && EXERCISES.some((e) => e.id === param)) settings = saveSettings({ exerciseId: param });
+  let exercise: Exercise = exerciseById(settings.exerciseId);
+
+  const options = SCRATCH_TYPES.filter((t) => t.playable)
+    .map(
+      (t) =>
+        `<optgroup label="${t.name}">${exercisesFor(t.id)
+          .map((e, i) => `<option value="${e.id}">${t.name} ${i + 1} · ${e.title}</option>`)
+          .join('')}</optgroup>`,
+    )
+    .join('');
 
   root.innerHTML = `
     <main class="practice">
       <div class="head">
         <div class="l">
           <a class="icon-btn" href="#/connect" aria-label="Back to setup"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M12 4l-6 6 6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
-          <select class="scratch-select" id="scratch" aria-label="Scratch">
-            ${SCRATCHES.map((s) => `<option value="${s.id}">${s.name}</option>`).join('')}
-          </select>
+          <select class="scratch-select" id="exercise" aria-label="Exercise">${options}</select>
+          <a class="btn small" href="#/lessons">All lessons</a>
         </div>
         <div class="score"><span id="acc">–</span><span class="combo" id="combo"></span></div>
+      </div>
+      <p class="ex-focus" id="focus"></p>
+
+      <div class="staff-wrap">
+        <canvas id="staff" aria-label="Rhythm of the exercise as music notes"></canvas>
       </div>
 
       <div class="lane-wrap" id="lane-wrap">
@@ -60,26 +81,33 @@ export const practiceScreen: Screen = (root, param) => {
 
       <div class="transport">
         <button class="play-btn" id="play" aria-label="Play">${PLAY_ICON}</button>
-        <div class="progress"><div id="progress"></div></div>
-        <label class="toggle"><input type="checkbox" id="metro"> Beat</label>
+        <span class="clock" id="time">0:00</span>
+        <span class="loops" id="loops"></span>
+        <span class="spacer"></span>
+        <label class="music">Music
+          <select id="groove" aria-label="Backing music">${GROOVES.map((g) => `<option value="${g.id}">${g.name}</option>`).join('')}</select>
+        </label>
         <div class="bpm">
           <button id="slower" aria-label="Slower">−</button>
           <span><b id="bpm"></b> BPM</span>
           <button id="faster" aria-label="Faster">+</button>
         </div>
       </div>
-      <p class="kbd-help hidden" id="kbd-help">Drag in the lane or hold <kbd>←</kbd> <kbd>→</kbd> to move the record · hold <kbd>Space</kbd> to open the fader</p>
+      <p class="kbd-help hidden" id="kbd-help">Drag in the lane or hold <kbd>←</kbd> <kbd>→</kbd> to move the record · hold <kbd>Space</kbd> to open the fader · <kbd>Enter</kbd> play / stop</p>
     </main>`;
 
   const $ = <T extends HTMLElement>(id: string) => root.querySelector<T>('#' + id)!;
   const canvas = $<HTMLCanvasElement>('lane');
   const lane = new Lane(canvas);
+  const staff = new Staff($<HTMLCanvasElement>('staff'), 720);
   const recorder = new Recorder();
   const eng = audio();
   const clock = new Clock(eng.ctx);
 
   let input: InputSource | null = null;
+  let loop: Stroke[] = [];
   let strokes: Stroke[] = [];
+  let loopsBuilt = 0;
   let scorer: Scorer | null = null;
   let running = false;
   let audioOn = false;
@@ -87,24 +115,71 @@ export const practiceScreen: Screen = (root, param) => {
   let raf = 0;
 
   const beatSec = () => 60 / settings.bpm;
-  const endTime = () => BARS * BEATS_PER_BAR * beatSec();
+  const barSec = () => BEATS_PER_BAR * beatSec();
+  const loopSec = () => loopSeconds(exercise.bars, settings.bpm);
+  /** Moves before each bar of the loop, and per loop (to match notes with strokes). */
+  let movesBefore: number[] = [];
+  let movesPerLoop = 0;
 
   function rebuild() {
-    strokes = buildStrokes(scratchById(settings.scratchId).beat, BARS, settings.bpm);
+    loop = buildLoop(exercise.bars, settings.bpm);
+    movesBefore = [];
+    movesPerLoop = 0;
+    for (const b of exercise.bars) {
+      movesBefore.push(movesPerLoop);
+      movesPerLoop += movesInBar(b);
+    }
+    strokes = [];
+    loopsBuilt = 0;
     scorer = new Scorer(strokes, recorder.samples);
+    addLoops(0);
+  }
+
+  /** Endless run: keep at least one loop ready beyond what the lane can show. */
+  function addLoops(now: number) {
+    const ahead = now + Lane.visibleRange(settings.bpm).future + loopSec();
+    while (loopsBuilt * loopSec() < ahead) {
+      scorer!.add(loopStrokes(loop, loopSec(), loopsBuilt++));
+    }
+  }
+
+  function staffBars(now: number): { bars: StaffBar[]; play: { bar: number; frac: number } | null } {
+    const L = exercise.bars.length;
+    const songBar = now < 0 ? 0 : Math.floor(now / barSec());
+    const first = Math.floor(songBar / STAFF_BARS) * STAFF_BARS;
+    const bars: StaffBar[] = [];
+    for (let k = first; k < first + STAFF_BARS; k++) {
+      const li = k % L;
+      const n = Math.floor(k / L);
+      bars.push({
+        pattern: exercise.bars[li],
+        firstMove: n * movesPerLoop + movesBefore[li],
+        repeatEnd: li === L - 1,
+        label: running ? (li === 0 ? `Loop ${n + 1}` : undefined) : undefined,
+      });
+    }
+    const play = running && now >= 0 ? { bar: songBar - first, frac: (now % barSec()) / barSec() } : null;
+    return { bars, play };
   }
 
   function renderStatic() {
-    $<HTMLSelectElement>('scratch').value = settings.scratchId;
+    const t = scratchById(exercise.scratchId);
+    $<HTMLSelectElement>('exercise').value = exercise.id;
+    $('focus').innerHTML = `<b>${t.name}</b> · ${exercise.title} — ${exercise.focus} <span class="fader-note">Fader: ${t.fader}</span>`;
     $('bpm').textContent = String(settings.bpm);
-    $<HTMLInputElement>('metro').checked = settings.metronome;
+    $<HTMLSelectElement>('groove').value = settings.groove;
     $<HTMLButtonElement>('slower').disabled = running || settings.bpm <= BPM_MIN;
     $<HTMLButtonElement>('faster').disabled = running || settings.bpm >= BPM_MAX;
-    $<HTMLSelectElement>('scratch').disabled = running;
+    $<HTMLSelectElement>('exercise').disabled = running;
+    $<HTMLSelectElement>('groove').disabled = running;
     $('play').innerHTML = running ? STOP_ICON : PLAY_ICON;
-    $('play').setAttribute('aria-label', running ? 'Stop' : 'Play');
+    $('play').setAttribute('aria-label', running ? 'Stop and see score' : 'Play');
     $('lane-msg').classList.toggle('hidden', running);
-    if (!running) $('msg-small').textContent = scratchById(settings.scratchId).tip;
+    if (!running) {
+      $('msg-small').textContent = `${t.tip} It loops until you press stop.`;
+      $('time').textContent = '0:00';
+      $('loops').textContent = '';
+    }
   }
 
   async function setupInput() {
@@ -144,27 +219,26 @@ export const practiceScreen: Screen = (root, param) => {
     };
     lastJudge = null;
     clock.start(COUNT_IN_BEATS * beatSec());
-    eng.startBeat(clock, settings.bpm, -COUNT_IN_BEATS, BARS * BEATS_PER_BAR, settings.metronome);
+    eng.startBeat(clock, settings.bpm, COUNT_IN_BEATS, grooveById(settings.groove));
     running = true;
     renderStatic();
   }
 
-  function stop() {
+  /** Stop the music. With `score`, show the results of what was played. */
+  function stop(score: boolean) {
+    const now = clock.now();
+    const summary = scorer!.summary();
     running = false;
     clock.stop();
     eng.stopBeat();
     rebuild();
-    $('progress').style.width = '0%';
     $('acc').textContent = '–';
     $('combo').textContent = '';
     renderStatic();
-  }
-
-  function finish() {
-    const summary = scorer!.summary();
-    stop();
-    session.lastRun = { scratchId: settings.scratchId, bpm: settings.bpm, bars: BARS, summary };
-    go('#/results');
+    if (score && summary.total > 0) {
+      session.lastRun = { exerciseId: exercise.id, bpm: settings.bpm, seconds: Math.max(0, now), summary };
+      go('#/results');
+    }
   }
 
   function frame() {
@@ -175,17 +249,15 @@ export const practiceScreen: Screen = (root, param) => {
 
     if (running) {
       now = clock.now();
+      addLoops(now);
       record(now, st.recordPos, st.fader);
       scorer!.update(now);
       if (now < 0) countIn = Math.ceil(-now / beatSec());
       const sum = scorer!.summary();
       $('acc').textContent = sum.total ? `${Math.round(sum.accuracy)}%` : '–';
       $('combo').textContent = scorer!.combo > 1 ? `×${scorer!.combo}` : '';
-      $('progress').style.width = `${Math.max(0, Math.min(100, (now / endTime()) * 100))}%`;
-      if (now > endTime() + 0.4) {
-        finish();
-        return;
-      }
+      $('time').textContent = fmtTime(Math.max(0, now));
+      $('loops').textContent = now >= 0 ? `Loop ${Math.floor(now / loopSec()) + 1}` : 'Get ready';
     }
 
     if (audioOn) eng.updateVoice(st.recordPos, st.fader);
@@ -203,6 +275,9 @@ export const practiceScreen: Screen = (root, param) => {
       countIn,
     });
 
+    const sb = staffBars(now);
+    staff.draw({ ...sb, judged: (m) => (running ? scorer!.results[m]?.judgement : null) });
+
     // jog + fader mini views. The needle turns 1:1 with the real wheel;
     // the blue arc is one full push (STROKE_TURNS of a turn) when filled.
     const p = Math.max(0, Math.min(1, st.recordPos));
@@ -214,12 +289,16 @@ export const practiceScreen: Screen = (root, param) => {
   }
 
   // ── events ──
-  $('play').addEventListener('click', () => (running ? stop() : start()));
-  $<HTMLSelectElement>('scratch').addEventListener('change', (e) => {
-    settings = saveSettings({ scratchId: (e.target as HTMLSelectElement).value });
-    history.replaceState(null, '', '#/practice/' + settings.scratchId);
+  $('play').addEventListener('click', () => (running ? stop(true) : start()));
+  $<HTMLSelectElement>('exercise').addEventListener('change', (e) => {
+    exercise = exerciseById((e.target as HTMLSelectElement).value);
+    settings = saveSettings({ exerciseId: exercise.id });
+    history.replaceState(null, '', '#/practice/' + exercise.id);
     rebuild();
     renderStatic();
+  });
+  $<HTMLSelectElement>('groove').addEventListener('change', (e) => {
+    settings = saveSettings({ groove: (e.target as HTMLSelectElement).value });
   });
   const bump = (d: number) => {
     settings = saveSettings({ bpm: Math.min(BPM_MAX, Math.max(BPM_MIN, settings.bpm + d)) });
@@ -228,15 +307,16 @@ export const practiceScreen: Screen = (root, param) => {
   };
   $('slower').addEventListener('click', () => bump(-5));
   $('faster').addEventListener('click', () => bump(5));
-  $<HTMLInputElement>('metro').addEventListener('change', (e) => {
-    settings = saveSettings({ metronome: (e.target as HTMLInputElement).checked });
-  });
   const onKey = (e: KeyboardEvent) => {
-    if (e.code === 'Enter' && !e.repeat) running ? stop() : start();
-    if (e.code === 'Escape' && running) stop();
+    if ((e.target as HTMLElement).tagName === 'SELECT') return;
+    if (e.code === 'Enter' && !e.repeat) running ? stop(true) : start();
+    if (e.code === 'Escape' && running) stop(false);
   };
   window.addEventListener('keydown', onKey);
-  const onResize = () => lane.resize();
+  const onResize = () => {
+    lane.resize();
+    staff.resize();
+  };
   window.addEventListener('resize', onResize);
 
   rebuild();
@@ -246,7 +326,7 @@ export const practiceScreen: Screen = (root, param) => {
 
   return () => {
     cancelAnimationFrame(raf);
-    if (running) stop();
+    if (running) stop(false);
     input?.dispose();
     window.removeEventListener('keydown', onKey);
     window.removeEventListener('resize', onResize);

@@ -70,12 +70,22 @@ export class Scorer {
   private lastPos = 0;
   private lastMoveT = -Infinity;
   private started = false;
+  /** Strokes before this index are fully scored; the loops below start here. */
+  private open = 0;
 
   constructor(
     private strokes: Stroke[],
     private samples: Sample[],
   ) {
     this.results = strokes.map(() => ({ judgement: null, deltaMs: null, faderScore: null }));
+  }
+
+  /** Add more target strokes (the next loop of an endless run). Must come after the ones already there. */
+  add(more: Stroke[]): void {
+    for (const st of more) {
+      this.strokes.push(st);
+      this.results.push({ judgement: null, deltaMs: null, faderScore: null });
+    }
   }
 
   /** Feed every new sample, in time order. */
@@ -118,15 +128,18 @@ export class Scorer {
   /** Call every frame: closes strokes whose time has passed. */
   update(now: number): void {
     this.checkRest(now);
-    this.strokes.forEach((st, i) => {
+    for (let i = this.open; i < this.strokes.length; i++) {
+      const st = this.strokes[i];
+      if (st.t0 + MATCH_WINDOW >= now) break;
       const r = this.results[i];
-      if (r.judgement === null && now > st.t0 + MATCH_WINDOW) {
+      if (r.judgement === null) {
         r.judgement = 'miss';
         this.combo = 0;
         this.onJudge?.(i, r);
       }
       if (r.faderScore === null && now > st.t1) r.faderScore = this.faderScore(st);
-    });
+      if (r.faderScore !== null && i === this.open) this.open++;
+    }
   }
 
   summary(): Summary {
@@ -175,14 +188,16 @@ export class Scorer {
   private onset(dir: 1 | -1, t: number) {
     let best = -1;
     let bestDist = Infinity;
-    this.strokes.forEach((st, i) => {
-      if (st.dir !== dir || this.results[i].judgement !== null) return;
+    for (let i = this.open; i < this.strokes.length; i++) {
+      const st = this.strokes[i];
+      if (st.t0 > t + MATCH_WINDOW) break;
+      if (st.dir !== dir || this.results[i].judgement !== null) continue;
       const dist = Math.abs(t - st.t0);
       if (dist <= MATCH_WINDOW && dist < bestDist) {
         best = i;
         bestDist = dist;
       }
-    });
+    }
     if (best < 0) return; // a move with no target near it: ignored
 
     const r = this.results[best];

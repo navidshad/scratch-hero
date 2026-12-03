@@ -4,8 +4,8 @@ import type { Judgement, StrokeResult } from './scoring';
 
 // Logical lane size, from the design. The canvas is scaled to fit.
 export const W = 720;
-export const H = 540;
-const HIT_Y = 440;
+export const H = 440;
+const HIT_Y = 350;
 const X0 = 180; // x of record position 0
 const XW = 440; // width of one full stroke
 const MARK_X = 150;

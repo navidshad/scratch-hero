@@ -2,9 +2,10 @@ import type { Summary } from './game/scoring';
 
 /** A finished run, handed from Practice to Results. */
 export interface RunResult {
-  scratchId: string;
+  exerciseId: string;
   bpm: number;
-  bars: number;
+  /** How long the run lasted (s), count-in not included. */
+  seconds: number;
   summary: Summary;
 }
 
