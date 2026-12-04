@@ -39,6 +39,7 @@ const STOP_AT_FADE = 0.5;
 
 const PLAY = `<svg width="22" height="22" viewBox="0 0 20 20" aria-hidden="true"><path d="M6 4l10 6-10 6z" fill="currentColor"/></svg>`;
 const REPLAY = `<svg width="18" height="18" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2.5 8a5.5 5.5 0 1 0 1.7-4M2.5 2.5V5.5h3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const BOOK = `<svg width="16" height="16" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3 4.5h5a2 2 0 0 1 2 2V16a2 2 0 0 0-2-2H3zM17 4.5h-5a2 2 0 0 0-2 2V16a2 2 0 0 1 2-2h5z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>`;
 const LOCK = `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5" stroke="currentColor" stroke-width="1.6"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" stroke="currentColor" stroke-width="1.6"/></svg>`;
 
 export const homeScreen: Screen = (root) => {
@@ -69,10 +70,11 @@ export const homeScreen: Screen = (root) => {
           <a class="btn${ready ? '' : ' primary'}" href="#/connect">${ready ? 'Change setup' : 'Set up'}</a>
           <a class="btn${ready ? ' primary' : ''}" href="#/lessons"${locked}>${ready ? '' : LOCK}Lessons</a>
           <a class="btn" href="#/free"${locked}>${ready ? '' : LOCK}Free play</a>
+          <a class="btn" href="./guide/">${BOOK}Practice guide</a>
         </div>
         <p class="home-note${ready ? ' hidden' : ''}">Set up first: it takes a minute, then lessons and free play open up.</p>
       </section>
-      <footer class="home-foot"><a class="home-version" href="./guide/">Scratch guide &amp; FAQ</a> · ${versionLink('home-version')}</footer>
+      <footer class="home-foot">${versionLink('home-version')}</footer>
     </div>`;
 
   const $ = <T extends HTMLElement>(id: string) => root.querySelector<T>('#' + id)!;

@@ -30,10 +30,14 @@ const PAGES: Page[] = [
   { hash: '#/connect', label: 'Setup', icon: icon('M10 7.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M4.7 15.3l1.4-1.4M13.9 6.1l1.4-1.4'), always: true },
   { hash: '#/lessons', label: 'All lessons', icon: icon('M4 4h5a2 2 0 0 1 2 2v10a2 2 0 0 0-2-2H4zM16 4h-5M16 4v10h-5') },
   { hash: '#/free', label: 'Free play', icon: icon('M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM10 9.5v1M10 3v3') },
-  { hash: './guide/', label: 'Scratch guide', icon: icon('M10 17a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM8 8a2 2 0 1 1 2.8 1.8c-.5.3-.8.7-.8 1.2M10 14v.01'), always: true },
+  { hash: 'guide/', label: 'Practice guide', icon: icon('M10 17a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM8 8a2 2 0 1 1 2.8 1.8c-.5.3-.8.7-.8 1.2M10 14v.01'), always: true },
 ];
 
-export function initNav(): void {
+/**
+ * `root`: the way from this page to the app's page. Empty in the app; '../'
+ * on the practice guide (guide/), so the menu's links lead back into the app.
+ */
+export function initNav(root = ''): void {
   const scrim = document.createElement('div');
   scrim.className = 'nav-scrim';
   const drawer = document.createElement('nav');
@@ -53,7 +57,7 @@ export function initNav(): void {
    * opened stay open (the hashchange handler restores them).
    */
   const render = (autoOpen: boolean) => {
-    const here = location.hash.split('/').slice(0, 2).join('/');
+    const here = /\/guide\/(index\.html)?$/.test(location.pathname) ? 'guide/' : location.hash.split('/').slice(0, 2).join('/');
     const exId = location.hash.startsWith('#/practice/') ? location.hash.split('/')[2] : null;
     // The exercise in the address wins: on a page change this runs before
     // the practice screen saves it as the last exercise.
@@ -63,17 +67,17 @@ export function initNav(): void {
     drawer.innerHTML = `
       <div class="nav-head">
         <button class="icon-btn menu-btn" data-menu-close aria-label="Close menu" aria-expanded="true">${MENU_ICON}</button>
-        <a class="brand" href="#/home">${LOGO}<span>SCRATCH HERO</span></a>
+        <a class="brand" href="${root}#/home">${LOGO}<span>SCRATCH HERO</span></a>
       </div>
       <ul class="nav-pages">
         ${PAGES.filter((p) => ready || p.always || p.hash === '#/home')
           .map(
             (p) =>
-              `<li><a href="${p.hash}"${p.hash === here ? ' aria-current="page"' : ''}>${p.icon}<span>${p.label}</span></a></li>`,
+              `<li><a href="${root}${p.hash}"${p.hash === here ? ' aria-current="page"' : ''}>${p.icon}<span>${p.label}</span></a></li>`,
           )
           .join('')}
         ${ready ? '' : '<li class="nav-locked">Lessons and free play open once setup is done.</li>'}
-        <li${ready ? '' : ' class="hidden"'}><a href="#/practice/${last.id}"${here === '#/practice' ? ' aria-current="page"' : ''}>${icon('M6 4l10 6-10 6z')}<span>Practice<small>${lastType.name} · ${last.title}</small></span></a></li>
+        <li${ready ? '' : ' class="hidden"'}><a href="${root}#/practice/${last.id}"${here === '#/practice' ? ' aria-current="page"' : ''}>${icon('M6 4l10 6-10 6z')}<span>Practice<small>${lastType.name} · ${last.title}</small></span></a></li>
       </ul>
       <h2 class="nav-title${ready ? '' : ' hidden'}">Lessons</h2>
       <div class="nav-lessons${ready ? '' : ' hidden'}">
@@ -85,7 +89,7 @@ export function initNav(): void {
             <ol>${exercisesFor(t.id)
               .map(
                 (e, i) =>
-                  `<li><a href="#/practice/${e.id}"${e.id === exId ? ' aria-current="page"' : ''}><b>${i + 1}</b>${e.title}</a></li>`,
+                  `<li><a href="${root}#/practice/${e.id}"${e.id === exId ? ' aria-current="page"' : ''}><b>${i + 1}</b>${e.title}</a></li>`,
               )
               .join('')}</ol>
           </details>`,
