@@ -33,6 +33,8 @@ const SHOWCASE: Exercise = {
 /** How many times the showcase loop plays. */
 const LOOPS = 2;
 const GROOVE = 'boombap';
+/** How far the hero has faded (0..1) when scrolling away stops the demo. */
+const STOP_AT_FADE = 0.5;
 
 const PLAY = `<svg width="22" height="22" viewBox="0 0 20 20" aria-hidden="true"><path d="M6 4l10 6-10 6z" fill="currentColor"/></svg>`;
 const REPLAY = `<svg width="18" height="18" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2.5 8a5.5 5.5 0 1 0 1.7-4M2.5 2.5V5.5h3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
@@ -167,6 +169,8 @@ export const homeScreen: Screen = (root) => {
   const onScroll = () => {
     const k = Math.min(1, window.scrollY / (window.innerHeight * 0.7));
     hero.style.setProperty('--fade', String(1 - k));
+    // Half faded: the player has moved on to the text, so the demo stops (the replay button stays).
+    if (k >= STOP_AT_FADE && demo.isPlaying) demo.stop();
   };
   window.addEventListener('scroll', onScroll, { passive: true });
   onScroll();
