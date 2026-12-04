@@ -1,6 +1,7 @@
 import { LOGO, MENU_ICON } from './app';
 import { exerciseById, exercisesFor, SCRATCH_TYPES, scratchById } from './music/catalog';
 import { isSetupDone, loadSettings } from './storage';
+import { versionLink } from './version';
 
 /**
  * The app-wide menu: a drawer that slides in from the left, opened by the
@@ -89,7 +90,8 @@ export function initNav(): void {
           </details>`,
           )
           .join('')}
-      </div>`;
+      </div>
+      <footer class="nav-foot">Scratch Hero ${versionLink('nav-version')}</footer>`;
   };
 
   const open = (from: HTMLElement | null) => {

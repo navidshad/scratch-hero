@@ -10,6 +10,7 @@ import type { Exercise } from '../music/catalog';
 import { movesInBar } from '../music/notation';
 import { BEATS_PER_BAR } from '../music/patterns';
 import { isSetupDone } from '../storage';
+import { versionLink } from '../version';
 
 /**
  * The front page. At the top only the notes and the lane, with the virtual
@@ -71,6 +72,7 @@ export const homeScreen: Screen = (root) => {
         </div>
         <p class="home-note${ready ? ' hidden' : ''}">Set up first: it takes a minute, then lessons and free play open up.</p>
       </section>
+      <footer class="home-foot">${versionLink('home-version')}</footer>
     </div>`;
 
   const $ = <T extends HTMLElement>(id: string) => root.querySelector<T>('#' + id)!;

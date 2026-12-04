@@ -478,3 +478,10 @@ kbd { font-family: var(--body); font-size: 12px; border: 1px solid var(--line-2)
   .hero-down { animation: none; }
 }
 .nav-locked { padding: 6px 12px 10px; font-size: 12px; line-height: 1.5; color: var(--text-3); }
+
+/* ── version (src/version.ts) ── */
+.nav-foot { margin-top: auto; padding: 14px 22px; border-top: 1px solid var(--line); font-size: 12px; color: var(--text-3); display: flex; justify-content: space-between; }
+.home-foot { position: relative; z-index: 1; padding: 0 24px 20px; text-align: center; margin-top: -56px; }
+.nav-version, .home-version { font-size: 12px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.nav-drawer .nav-version { padding: 0; }
+.nav-drawer a.nav-version:hover, .home-version:hover { background: none; color: var(--text); text-decoration: underline; }
