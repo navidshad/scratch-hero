@@ -71,8 +71,9 @@ export const homeScreen: Screen = (root) => {
           <a class="btn" href="#/free"${locked}>${ready ? '' : LOCK}Free play</a>
         </div>
         <p class="home-note${ready ? ' hidden' : ''}">Set up first: it takes a minute, then lessons and free play open up.</p>
+        <a class="home-guide" href="./guide/">New to scratching? Read the practice guide: every scratch, how to do it, and the FAQ <span aria-hidden="true">→</span></a>
       </section>
-      <footer class="home-foot"><a class="home-version" href="./guide/">Scratch guide &amp; FAQ</a> · ${versionLink('home-version')}</footer>
+      <footer class="home-foot">${versionLink('home-version')}</footer>
     </div>`;
 
   const $ = <T extends HTMLElement>(id: string) => root.querySelector<T>('#' + id)!;

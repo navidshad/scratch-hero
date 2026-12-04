@@ -209,6 +209,9 @@ p,li{color:var(--text-2)}
 .lead{font-size:18px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:4px 18px 14px;margin:12px 0}
 .meta{font-size:14px;color:var(--text-3)}
+.back{margin-top:16px;font-size:14px}
+.back a{text-decoration:none}
+.back a:hover{text-decoration:underline}
 dt{font-weight:600;color:var(--text);margin-top:12px}
 dd{margin:2px 0 0;color:var(--text-2)}
 footer{margin-top:48px;padding-top:16px;border-top:1px solid var(--line);font-size:14px;color:var(--text-3)}
@@ -272,8 +275,9 @@ export function guidePage(version: string): string {
       <a class="brand" href="../">${LOGO}<span>SCRATCH HERO</span></a>
       <a class="btn" href="../">Open the app</a>
     </header>
+    <nav class="back"><a href="../">← Back to the Scratch Hero home page</a></nav>
     <main>
-      <h1>Learn to scratch, one rhythm at a time</h1>
+      <h1>Practice guide: learn to scratch, one rhythm at a time</h1>
       <p class="lead">${esc(SUMMARY)}</p>
 
       <h2 id="start">Getting started</h2>
@@ -297,7 +301,7 @@ export function guidePage(version: string): string {
       <h2 id="faq">Questions</h2>
       <dl>${FAQ.map(({ q, a }) => `<dt>${esc(q)}</dt><dd>${esc(a)}</dd>`).join('')}</dl>
 
-      <p style="margin-top:32px"><a class="btn" href="../">Start practicing</a></p>
+      <p style="margin-top:32px"><a class="btn" href="../">Start practicing</a> &nbsp; <a href="../">← Back to the home page</a></p>
     </main>
     <footer>${NAME} v${esc(version)} · free and open source (MIT) · <a href="${REPO_URL}">GitHub</a> · Scratch definitions follow Wikipedia (<a href="https://en.wikipedia.org/wiki/Scratching">Scratching</a>, <a href="https://en.wikipedia.org/wiki/Turntablism">Turntablism</a>).</footer>
   </div>

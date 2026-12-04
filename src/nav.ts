@@ -30,7 +30,7 @@ const PAGES: Page[] = [
   { hash: '#/connect', label: 'Setup', icon: icon('M10 7.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M4.7 15.3l1.4-1.4M13.9 6.1l1.4-1.4'), always: true },
   { hash: '#/lessons', label: 'All lessons', icon: icon('M4 4h5a2 2 0 0 1 2 2v10a2 2 0 0 0-2-2H4zM16 4h-5M16 4v10h-5') },
   { hash: '#/free', label: 'Free play', icon: icon('M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM10 9.5v1M10 3v3') },
-  { hash: './guide/', label: 'Scratch guide', icon: icon('M10 17a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM8 8a2 2 0 1 1 2.8 1.8c-.5.3-.8.7-.8 1.2M10 14v.01'), always: true },
+  { hash: './guide/', label: 'Practice guide', icon: icon('M10 17a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM8 8a2 2 0 1 1 2.8 1.8c-.5.3-.8.7-.8 1.2M10 14v.01'), always: true },
 ];
 
 export function initNav(): void {
