@@ -62,6 +62,7 @@ export const lessonsScreen: Screen = (root) => {
       <div class="lessons-intro">
         <h1>Lessons</h1>
         <p>Pick a scratch, then a rhythm. Each exercise loops with music until you stop. The notes on top show the rhythm: <b>→</b> push, <b>←</b> pull, and notes in <b>( )</b> are moves with the fader closed. Count out loud with the numbers under the notes. Press the speaker button on a rhythm to hear how it should sound.</p>
+        <p><a class="btn small" href="#/free">Free play: practice anything, no score</a></p>
       </div>
       ${sections}
     </main>`;

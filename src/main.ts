@@ -11,6 +11,7 @@ const routes: Record<string, Screen> = {
   practice: practiceScreen,
   results: resultsScreen,
   lessons: lessonsScreen,
+  free: (root) => practiceScreen(root, 'free'),
 };
 
 const root = document.getElementById('app')!;
