@@ -437,3 +437,51 @@ kbd { font-family: var(--body); font-size: 12px; border: 1px solid var(--line-2)
 .groove-play.playing { background: var(--blue); color: var(--blue-ink); }
 .groove-play:disabled { opacity: .35; cursor: default; }
 .groove-play:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+
+/* ── home (src/screens/home.ts) ── */
+.home-bar { position: fixed; top: 0; left: 0; right: 0; z-index: 5; height: 64px; padding: 0 24px; display: flex; align-items: center; gap: 8px; background: rgba(11,13,18,.78); backdrop-filter: blur(10px); }
+.home-hero { --fade: 1; position: sticky; top: 0; height: 100vh; height: 100svh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 72px 16px 56px; opacity: var(--fade); transform: scale(calc(.94 + .06 * var(--fade))); pointer-events: none; }
+.hero-stage { width: 720px; max-width: 100%; flex: 1; min-height: 0; max-height: 760px; display: flex; flex-direction: column; pointer-events: auto; }
+.hero-stage .staff-wrap { flex-shrink: 0; }
+.hero-lane { flex: 1; min-height: 320px; border-radius: 0 0 16px 16px; }
+.hero-play {
+  position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); z-index: 2;
+  width: 76px; height: 76px; border-radius: 50%; border: 0; cursor: pointer;
+  display: flex; align-items: center; justify-content: center; padding-left: 4px;
+  background: var(--blue); color: var(--blue-ink); box-shadow: 0 0 0 10px rgba(56,189,248,.15), 0 10px 40px rgba(0,0,0,.5);
+  transition: transform .15s;
+}
+.hero-play:hover { transform: translate(-50%, -50%) scale(1.06); }
+.hero-play.again { width: 52px; height: 52px; padding-left: 0; top: auto; bottom: 18px; left: auto; right: 18px; transform: none; background: var(--card); color: var(--text); box-shadow: 0 0 0 1px var(--line-2); }
+.hero-play.again:hover { transform: scale(1.06); }
+.hero-play:focus-visible { outline: 2px solid var(--text); outline-offset: 4px; }
+.hero-down { position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%); padding: 6px; border: 0; border-radius: 8px; background: none; cursor: pointer; display: flex; color: var(--text-3); pointer-events: auto; animation: bob 1.8s ease-in-out infinite; }
+.hero-down:hover { color: var(--text); }
+.hero-down:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+@keyframes bob { 0%, 100% { translate: 0 0; } 50% { translate: 0 6px; } }
+
+/* The text slides up over the faded hero. */
+.home-sec { position: relative; z-index: 1; max-width: 760px; margin: 0 auto; padding: 18vh 24px; text-align: center; }
+#home-about h1 { font-size: clamp(32px, 5vw, 52px); line-height: 1.08; margin: 10px 0 18px; }
+.home-sec > p { font-size: 17px; line-height: 1.65; color: var(--text-2); margin: 0 auto; max-width: 600px; }
+/* The page ends here: the intro fills the screen once the hero has faded. */
+#home-about { min-height: 100vh; min-height: 100svh; padding-block: 80px; display: flex; flex-direction: column; justify-content: center; }
+.home-cta { margin-top: 36px; display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+.home-cta .btn[disabled] { opacity: .4; cursor: not-allowed; }
+.home-note { margin-top: 16px !important; font-size: 13px !important; color: var(--text-3) !important; }
+
+.reveal { opacity: 0; translate: 0 32px; transition: opacity .7s ease, translate .7s ease; }
+.reveal.in { opacity: 1; translate: 0 0; }
+@media (prefers-reduced-motion: reduce) {
+  .reveal { opacity: 1; translate: none; transition: none; }
+  .home-hero { transform: none; }
+  .hero-down { animation: none; }
+}
+.nav-locked { padding: 6px 12px 10px; font-size: 12px; line-height: 1.5; color: var(--text-3); }
+
+/* ── version (src/version.ts) ── */
+.nav-foot { margin-top: auto; padding: 14px 22px; border-top: 1px solid var(--line); font-size: 12px; color: var(--text-3); display: flex; justify-content: space-between; }
+.home-foot { position: relative; z-index: 1; padding: 0 24px 20px; text-align: center; margin-top: -56px; }
+.nav-version, .home-version { font-size: 12px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.nav-drawer .nav-version { padding: 0; }
+.nav-drawer a.nav-version:hover, .home-version:hover { background: none; color: var(--text); text-decoration: underline; }

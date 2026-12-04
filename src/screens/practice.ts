@@ -435,7 +435,7 @@ export const practiceScreen: Screen = (root, param) => {
       if (dev && map?.fader && map.jog) {
         input = new MidiInput(dev, map);
       } else {
-        notice = 'Controller not found: using the keyboard for now. Set it up again from Home.';
+        notice = 'Controller not found: using the keyboard for now. Set it up again from Setup in the menu.';
       }
     }
     input ??= new KeyboardInput($('lane-wrap'));
