@@ -14,8 +14,8 @@ import { isSetupDone } from '../storage';
 /**
  * The front page. At the top only the notes and the lane, with the virtual
  * player scratching a short showcase rhythm; scrolling down fades that out
- * into a few lines about the app, and ends on where to go next: setup,
- * lessons or free play. Until setup is done only setup is open.
+ * into one short intro that ends on where to go next: setup, lessons or
+ * free play. Until setup is done only setup is open.
  */
 
 /**
@@ -62,34 +62,18 @@ export const homeScreen: Screen = (root) => {
         <p class="label-caps">Scratch Hero</p>
         <h1>Learn to scratch like it's a rhythm game.</h1>
         <p>The notes fall toward the line. Push the record on the blue ones, pull it back on the purple ones, and hit the line on the beat. What you just heard is the computer playing it.</p>
-      </section>
-
-      <section class="home-sec home-points">
-        <div class="reveal"><h2>Your controller, or your keyboard</h2><p>Plug in a DJ controller and we read the jog wheel and the crossfader. No controller? The mouse and keys work too.</p></div>
-        <div class="reveal"><h2>Step by step</h2><p>From the baby scratch to chirps and stabs, each one with rhythms that go from quarter notes to triplets.</p></div>
-        <div class="reveal"><h2>Every move scored</h2><p>Perfect, good or miss, judged to the millisecond, over real drum loops at the tempo you choose.</p></div>
-      </section>
-
-      <section class="home-sec home-go reveal">
-        <h2>Where to next?</h2>
-        <p>${ready ? 'You are set up. Pick up a lesson, or just play.' : 'Start with setup: it takes a minute, and then lessons and free play open up.'}</p>
-        <div class="go-grid">
-          <a class="go-card${ready ? '' : ' first'}" href="#/connect">
-            <span class="go-n">1</span><b>${ready ? 'Change setup' : 'Set up'}</b><span>Connect a controller, or choose the keyboard.</span>
-          </a>
-          <a class="go-card${ready ? ' first' : ''}" href="#/lessons"${locked}>
-            <span class="go-n">${ready ? '2' : LOCK}</span><b>Lessons</b><span>Scratch types and rhythms, in order.</span>
-          </a>
-          <a class="go-card" href="#/free"${locked}>
-            <span class="go-n">${ready ? '3' : LOCK}</span><b>Free play</b><span>No notes, no score. Scratch over the music.</span>
-          </a>
+        <div class="home-cta">
+          <a class="btn${ready ? '' : ' primary'}" href="#/connect">${ready ? 'Change setup' : 'Set up'}</a>
+          <a class="btn${ready ? ' primary' : ''}" href="#/lessons"${locked}>${ready ? '' : LOCK}Lessons</a>
+          <a class="btn" href="#/free"${locked}>${ready ? '' : LOCK}Free play</a>
         </div>
+        <p class="home-note${ready ? ' hidden' : ''}">Set up first: it takes a minute, then lessons and free play open up.</p>
       </section>
     </div>`;
 
   const $ = <T extends HTMLElement>(id: string) => root.querySelector<T>('#' + id)!;
-  // A locked card is a link that goes nowhere.
-  root.querySelectorAll<HTMLAnchorElement>('.go-card[disabled]').forEach((a) => {
+  // A locked button is a link that goes nowhere.
+  root.querySelectorAll<HTMLAnchorElement>('.home-cta [disabled]').forEach((a) => {
     a.removeAttribute('href');
     a.tabIndex = -1;
   });
