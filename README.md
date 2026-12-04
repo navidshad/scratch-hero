@@ -29,7 +29,7 @@ Plug in a DJ controller (or use the keyboard). Notes fall in two columns, pull a
 - **Listen first**: a virtual player plays any exercise so you hear and see how it should go.
 - **See the sound on the record**: its waveform runs beside the lane with a needle marker, so you know where it is silent.
 - **Free play**: no notes and no score. Practice anything over the music and watch your jog trail against the beat.
-- **Backing music** that follows your tempo: recorded drum loops, a synth groove, or a metronome.
+- **Backing music** that follows your tempo: recorded drum loops, a synth groove, or a metronome. Preview any track or jog sound before you play.
 - **No backend, no account.** A static site; your settings stay in your browser.
 
 ## Getting started

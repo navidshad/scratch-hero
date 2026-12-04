@@ -1,6 +1,7 @@
 import { go, LISTEN_ICON, menuButton, session, STOP_ICON, type Screen } from '../app';
 import { audio } from '../audio/engine';
 import { GROOVES, grooveById } from '../audio/grooves';
+import { GroovePreview, VoicePreview } from '../audio/preview';
 import { fromFile, fromMic, loadCustom, RECORD_SEC, saveCustom } from '../audio/custom-voice';
 import { VOICES, voiceById } from '../audio/voices';
 import { Lane } from '../game/lane';
@@ -191,13 +192,22 @@ export const practiceScreen: Screen = (root, param) => {
         <section>
           <h3>Music</h3>
           <div class="grooves" role="radiogroup" aria-label="Backing music">
-            ${GROOVES.map((g) => `<label class="groove"><input type="radio" name="groove" value="${g.id}"><span>${g.name}</span></label>`).join('')}
+            ${GROOVES.map(
+              (g) =>
+                `<div class="groove-item"><label class="groove"><input type="radio" name="groove" value="${g.id}"><span>${g.name}</span></label>${
+                  g.id === 'off' ? '' : `<button class="groove-play" data-groove="${g.id}"></button>`
+                }</div>`,
+            ).join('')}
           </div>
+          <p class="hint">The speaker plays a few bars at your tempo.</p>
         </section>
         <section>
           <h3>Jog sound</h3>
           <div class="grooves" role="radiogroup" aria-label="Sound on the record">
-            ${VOICES.map((v) => `<label class="groove"><input type="radio" name="voice" value="${v.id}"><span>${v.name}</span></label>`).join('')}
+            ${VOICES.map(
+              (v) =>
+                `<div class="groove-item"><label class="groove"><input type="radio" name="voice" value="${v.id}"><span>${v.name}</span></label><button class="groove-play" data-voice="${v.id}"></button></div>`,
+            ).join('')}
           </div>
           <p class="hint">A real voice sounds best. Load a short sound (an “ahh”, a word) or record one: it starts where the sound starts, and stays in this browser.</p>
           <div class="voice-own">
@@ -233,6 +243,20 @@ export const practiceScreen: Screen = (root, param) => {
   // Fetch the chosen loop now, so it is ready when the music starts.
   void eng.preloadGroove(grooveById(settings.groove))?.catch(() => {});
   const clock = new Clock(eng.ctx);
+  const preview = new GroovePreview(
+    () => renderPreview(),
+    () => paused,
+  );
+  const voicePreview = new VoicePreview(
+    () => renderPreview(),
+    () => paused,
+    () => settings.voice,
+  );
+  /** One preview at a time, and none once a run plays. */
+  const stopPreviews = () => {
+    preview.stop();
+    voicePreview.stop();
+  };
 
   let input: InputSource | null = null;
   let loop: Stroke[] = [];
@@ -444,6 +468,7 @@ export const practiceScreen: Screen = (root, param) => {
 
   /** Start a run. With `listen`, the virtual player plays it (see `auto`). */
   async function start(listen = false) {
+    stopPreviews();
     showPanel(false); // the drawer would cover the lane
     await eng.resume();
     await eng.setVoice(settings.voice);
@@ -486,6 +511,7 @@ export const practiceScreen: Screen = (root, param) => {
   async function resume() {
     if (!paused) return;
     paused = false;
+    stopPreviews(); // after `paused`, so the audio is not frozen again
     const at = Math.max(0, pausedAt); // paused during the first count-in: start from the top
     holdUntil = at;
     needResync = true;
@@ -596,9 +622,11 @@ export const practiceScreen: Screen = (root, param) => {
       if (auto && loopN > LISTEN_LOOPS) return stop(false);
     }
 
-    if (audioOn) eng.updateVoice(travel(st), st.fader);
+    // A jog sound preview has the record while it plays.
+    const previewing = voicePreview.tick();
+    if (audioOn && !previewing) eng.updateVoice(travel(st), st.fader);
     const rec = eng.record();
-    wave.draw(rec.data, rec.at, st.fader);
+    wave.draw(rec.data, rec.at, previewing ? 1 : st.fader);
     const past = lane.visibleRange(settings.bpm).past;
     lane.draw({
       now,
@@ -632,9 +660,12 @@ export const practiceScreen: Screen = (root, param) => {
    * smaller ones it slides in from the right (CSS decides, at 1100px).
    */
   const panelOpen = () => root.querySelector('.practice')!.classList.contains('panel-open');
+  let panelWasOpen = false;
   const showPanel = (open: boolean) => {
     root.querySelector('.practice')!.classList.toggle('panel-open', open);
     $('panel-btn').setAttribute('aria-expanded', String(open));
+    if (!open && panelWasOpen) stopPreviews(); // the drawer closed: its buttons are gone
+    panelWasOpen = open;
     if (open) $('panel-close').focus();
   };
 
@@ -665,6 +696,25 @@ export const practiceScreen: Screen = (root, param) => {
     $('session-lock').classList.toggle('hidden', !locked);
     $('chip-bpm').textContent = String(settings.bpm);
     $('chip-groove').textContent = ` · ${grooveById(settings.groove).name}`;
+    renderPreview();
+  }
+
+  /** The speaker buttons beside the music and jog sound choices. Off while a run is playing. */
+  function renderPreview() {
+    root.querySelectorAll<HTMLButtonElement>('.groove-play').forEach((b) => {
+      const { groove, voice } = b.dataset;
+      const name = voice ? voiceById(voice).name : grooveById(groove!).name;
+      const on = voice ? voicePreview.playing === voice : preview.playing?.id === groove;
+      // Redraw only on a change: replacing the icon under the pointer can swallow a click.
+      if (b.dataset.on !== String(on)) {
+        b.dataset.on = String(on);
+        b.innerHTML = on ? STOP_ICON : LISTEN_ICON;
+        b.classList.toggle('playing', on);
+        b.title = on ? 'Stop' : 'Preview';
+        b.setAttribute('aria-label', `${on ? 'Stop' : 'Preview'} ${name}`);
+      }
+      b.disabled = running && !paused;
+    });
   }
 
   const showDetails = (open: boolean) => {
@@ -701,6 +751,7 @@ export const practiceScreen: Screen = (root, param) => {
   // The sound can change any time, even mid-run: try them while you scratch.
   root.querySelectorAll<HTMLInputElement>('input[name="voice"]').forEach((r) =>
     r.addEventListener('change', async () => {
+      voicePreview.stop();
       settings = saveSettings({ voice: r.value });
       await eng.setVoice(settings.voice);
       $('voice-msg').textContent = '';
@@ -737,6 +788,18 @@ export const practiceScreen: Screen = (root, param) => {
       renderSession();
     }),
   );
+  root.querySelectorAll<HTMLButtonElement>('.groove-play').forEach((b) =>
+    b.addEventListener('click', async () => {
+      const { groove, voice } = b.dataset;
+      const wasOn = b.classList.contains('playing');
+      stopPreviews();
+      if (wasOn) return;
+      if (!voice) return void preview.play(grooveById(groove!), settings.bpm);
+      $('voice-msg').textContent = '';
+      if (voice === 'custom' && !(await hasCustom())) $('voice-msg').textContent = 'No sound yet: load a file or record one.';
+      else void voicePreview.play(voice);
+    }),
+  );
   const setBpm = (bpm: number) => {
     const old = settings.bpm;
     settings = saveSettings({ bpm: Math.min(BPM_MAX, Math.max(BPM_MIN, bpm)) });
@@ -744,6 +807,7 @@ export const practiceScreen: Screen = (root, param) => {
     if (paused) retime(old / settings.bpm);
     else rebuild();
     renderStatic();
+    if (preview.playing) void preview.play(preview.playing, settings.bpm);
   };
   $('slower').addEventListener('click', () => setBpm(settings.bpm - 5));
   $('faster').addEventListener('click', () => setBpm(settings.bpm + 5));
@@ -787,6 +851,7 @@ export const practiceScreen: Screen = (root, param) => {
   return () => {
     cancelAnimationFrame(raf);
     aside = null; // leaving the page ends the paused run too
+    stopPreviews();
     if (running) stop(false);
     input?.dispose();
     window.removeEventListener('keydown', onKey);

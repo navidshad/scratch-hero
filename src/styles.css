@@ -426,3 +426,14 @@ kbd { font-family: var(--body); font-size: 12px; border: 1px solid var(--line-2)
 @media (min-width: 920px) and (max-width: 1099.98px), (min-width: 1220px) {
   .wave-strip { top: 0; left: -76px; height: 100%; background: var(--lane); }
 }
+
+/* ── previews: a speaker button inside each music and jog sound choice (src/audio/preview.ts) ── */
+.groove-item { position: relative; display: grid; }
+.groove-item .groove { display: grid; }
+.groove-item .groove span { display: flex; align-items: center; justify-content: center; }
+.groove-item:has(.groove-play) .groove span { padding-right: 34px; padding-left: 8px; }
+.groove-play { position: absolute; top: 50%; right: 4px; transform: translateY(-50%); width: 28px; height: 28px; border-radius: 14px; border: 0; padding: 0; background: transparent; color: var(--text-3); display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.groove-play:hover { color: var(--text); background: var(--line); }
+.groove-play.playing { background: var(--blue); color: var(--blue-ink); }
+.groove-play:disabled { opacity: .35; cursor: default; }
+.groove-play:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
