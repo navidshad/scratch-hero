@@ -3,7 +3,7 @@ declare const __APP_VERSION__: string;
 
 export const VERSION = __APP_VERSION__;
 
-/** The GitHub release page of this version (the release workflow makes it when the tag is pushed). */
+/** The GitHub release page of this version (the release workflow publishes it when the version reaches main). */
 export const RELEASE_URL = `https://github.com/navidshad/scratch-hero/releases/tag/v${VERSION}`;
 
 /** A small "v1.2.3" link to this version's release notes. */

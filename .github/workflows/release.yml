@@ -1,41 +1,62 @@
 name: Release
 
-# Pushing a version tag (v1.2.3, made by `npm run release:*`) publishes a
-# GitHub release for it, with notes from the merged pull requests and the
-# built app attached.
+# Every merge to main: if the version in package.json has no release yet,
+# publish one (tag v<version>, notes from the merged pull requests, the
+# built app as a zip). The Pages deploy builds the same commit, so the live
+# site shows that version at the same time.
+#
+# To release: bump the version in the pull request (npm run version:patch,
+# version:minor or version:major) and merge it. A merge without a bump
+# releases nothing.
 on:
   push:
-    tags: ['v*']
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
   release:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - name: Tag matches package.json
-        run: |
-          want="v$(node -p "require('./package.json').version")"
-          if [ "$GITHUB_REF_NAME" != "$want" ]; then
-            echo "Tag $GITHUB_REF_NAME does not match package.json ($want)" >&2
-            exit 1
-          fi
-      - run: npm ci
-      - run: npm test
-      - run: npm run build
-      - name: Zip the built app
-        run: cd dist && zip -r "../scratch-hero-$GITHUB_REF_NAME.zip" .
-      - name: Publish the release
+      - name: Read the version
+        id: v
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" "scratch-hero-$GITHUB_REF_NAME.zip" \
-            --title "Scratch Hero $GITHUB_REF_NAME" \
-            --generate-notes \
-            --verify-tag
+          tag="v$(node -p "require('./package.json').version")"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "$tag is already released: nothing to do."
+            echo "new=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.v.outputs.new == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - if: steps.v.outputs.new == 'true'
+        run: npm ci
+      - if: steps.v.outputs.new == 'true'
+        run: npm test
+      - if: steps.v.outputs.new == 'true'
+        run: npm run build
+      - name: Publish the release
+        if: steps.v.outputs.new == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.v.outputs.tag }}
+        run: |
+          (cd dist && zip -qr "../scratch-hero-$TAG.zip" .)
+          gh release create "$TAG" "scratch-hero-$TAG.zip" \
+            --target "$GITHUB_SHA" \
+            --title "Scratch Hero $TAG" \
+            --generate-notes
