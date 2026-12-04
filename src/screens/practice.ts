@@ -101,9 +101,10 @@ export const practiceScreen: Screen = (root, param) => {
         <canvas id="staff" aria-label="Rhythm of the exercise as music notes"></canvas>
       </div>
 
+      <div class="lane-area">
+        <canvas id="wave" class="wave-strip" role="img" aria-label="The sound on the record and where the needle is"></canvas>
       <div class="lane-wrap" id="lane-wrap">
         <canvas id="lane" aria-label="Practice lane"></canvas>
-        <canvas id="wave" class="wave-strip" role="img" aria-label="The sound on the record and where the needle is"></canvas>
         <!-- During a run: accuracy and combo, and in a timed run the time left on a ring. -->
         <div class="lane-hud hidden" id="hud">
           <div class="hud-ring hidden" id="hud-ring" role="timer" aria-label="Time left">
@@ -139,6 +140,7 @@ export const practiceScreen: Screen = (root, param) => {
             <button class="btn" id="finish">${free ? 'Finish' : 'Finish &amp; see score'}</button>
           </div>
         </div>
+      </div>
       </div>
 
       <!-- One bar under the lane: play and time, what the jog and fader are doing, session settings. -->
