@@ -56,7 +56,7 @@ How far you turn the jog is up to you: a short note needs only a small move. Wha
 | White hit line | Where the note is judged |
 | Your trail | Swings toward the column you move to; bold when the fader is open, faint when closed |
 
-A note is judged by **what your hand does nearest to it**: the move you are in when it reaches the hit line (starting a bit early is fine), or else the move that starts nearest to it, within ±180 ms. The right way is a hit; the other way is a miss marked **WRONG WAY**.
+A note is judged by **what your hand does nearest to it**: the move you are in when it reaches the hit line (starting a bit early is fine), or else the move that starts nearest to it, within ±180 ms. The right way is a hit; the other way is a miss marked **WRONG WAY**. A hit within 35 ms of the note, early or late, is **PERFECT**; any other hit is **GOOD**.
 
 ### Controls
 

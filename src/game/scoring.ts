@@ -6,14 +6,18 @@ export type Judgement = 'perfect' | 'good' | 'miss';
 /** How far (s) a move may be from its target and still be matched to it. */
 export const MATCH_WINDOW = 0.18;
 
+/** A hit this close (ms) to its target, early or late, is perfect. */
+export const PERFECT_MS = 35;
+
 /**
- * Decide how good one hit was.
+ * Decide how good one hit was. Anything inside the match window is at least
+ * good: a move held into the note arrives here as exactly -MATCH_WINDOW.
  * @param deltaMs  user onset minus target onset, in ms. Negative = early, positive = late.
  */
 export function judge(deltaMs: number): Judgement {
-  // TODO(human): return 'perfect', 'good' or 'miss' from the timing error.
-  void deltaMs;
-  return 'good';
+  const off = Math.abs(deltaMs);
+  if (off <= PERFECT_MS) return 'perfect';
+  return off <= MATCH_WINDOW * 1000 ? 'good' : 'miss';
 }
 
 /** Weight of each judgement in the accuracy %. */
