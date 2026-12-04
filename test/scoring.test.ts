@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Sample } from '../src/input/types';
 import { buildLoop, buildStrokes, loopSeconds, loopStrokes, type Stroke } from '../src/music/patterns';
-import { Scorer } from '../src/game/scoring';
+import { judge, MATCH_WINDOW, PERFECT_MS, Scorer } from '../src/game/scoring';
 
 /** Simulate a player following the target, shifted by `offset` seconds. */
 /** `size` scales every move (the player picks how far to turn); `drift` adds strokes per second of creep. */
@@ -47,7 +47,32 @@ function perform(bars: string[], bpm: number, hands: Hand[], loops = 1) {
   return { sc, strokes };
 }
 
+describe('judge', () => {
+  const edge = MATCH_WINDOW * 1000;
+
+  it('is perfect up to 35 ms, early or late', () => {
+    expect(PERFECT_MS).toBe(35);
+    for (const d of [0, 35, -35]) expect(judge(d), `${d} ms`).toBe('perfect');
+  });
+
+  it('is good from there to the edge of the match window', () => {
+    for (const d of [36, -36, edge, -edge]) expect(judge(d), `${d} ms`).toBe('good');
+  });
+
+  it('is a miss beyond the match window', () => {
+    for (const d of [edge + 1, -edge - 1]) expect(judge(d), `${d} ms`).toBe('miss');
+  });
+});
+
 describe('Scorer', () => {
+  it('gives perfect to a clean run and good to one 80 ms late', () => {
+    const clean = play('F.B.', 90, 0, () => 1).summary();
+    expect(clean.perfect).toBe(clean.total);
+    expect(clean.accuracy).toBe(100);
+    const late = play('F.B.', 90, 0.08, () => 1).summary();
+    expect(late.good).toBe(late.total);
+  });
+
   it('matches every stroke of a clean Baby run', () => {
     const sc = play('F.B.', 90, 0, () => 1);
     expect(sc.results.every((r) => r.deltaMs !== null)).toBe(true);
