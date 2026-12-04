@@ -72,7 +72,7 @@ export const homeScreen: Screen = (root) => {
         </div>
         <p class="home-note${ready ? ' hidden' : ''}">Set up first: it takes a minute, then lessons and free play open up.</p>
       </section>
-      <footer class="home-foot">${versionLink('home-version')}</footer>
+      <footer class="home-foot"><a class="home-version" href="./guide/">Scratch guide &amp; FAQ</a> · ${versionLink('home-version')}</footer>
     </div>`;
 
   const $ = <T extends HTMLElement>(id: string) => root.querySelector<T>('#' + id)!;
