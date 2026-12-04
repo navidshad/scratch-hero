@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { EXERCISES, SCRATCH_TYPES } from '../src/music/catalog';
-import { GUIDE_URL, SITE_URL, homeHeadTags, seoFiles, staticSummary } from '../src/seo';
+import { GUIDE_URL, SITE_URL, guidePage, homeHeadTags, seoFiles, staticSummary } from '../src/seo';
 
-const files = seoFiles('9.9.9', '2026-01-02');
+const files = { ...seoFiles('9.9.9', '2026-01-02'), 'guide/index.html': guidePage('9.9.9') };
 
 /** Every JSON-LD block in a page, parsed (throws if one is not valid JSON). */
 const jsonLd = (html: string) =>
@@ -10,7 +10,7 @@ const jsonLd = (html: string) =>
 
 describe('seo files', () => {
   it('writes every file', () => {
-    expect(Object.keys(files).sort()).toEqual(['guide/index.html', 'llms-full.txt', 'llms.txt', 'robots.txt', 'sitemap.xml']);
+    expect(Object.keys(seoFiles('9.9.9', '2026-01-02')).sort()).toEqual(['llms-full.txt', 'llms.txt', 'robots.txt', 'sitemap.xml']);
   });
 
   it('lists both pages in the sitemap, and the sitemap in robots.txt', () => {

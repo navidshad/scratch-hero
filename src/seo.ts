@@ -1,6 +1,6 @@
 import { EXERCISES, SCRATCH_TYPES, exercisesFor } from './music/catalog';
 import { PRESETS } from './input/presets';
-import { LOGO } from './app';
+import { LOGO, menuButton } from './app';
 
 /**
  * What search engines and AI assistants read about the app.
@@ -193,28 +193,25 @@ export function staticSummary(): string {
 }
 
 const GUIDE_CSS = `
-:root{color-scheme:dark;--bg:#0b0d12;--card:#131722;--line:#232938;--text:#e9ecf4;--text-2:#a3abbd;--text-3:#8e97ab;--blue:#38bdf8;--blue-ink:#06202e}
-*{box-sizing:border-box}
-html,body{margin:0;background:var(--bg);color:var(--text);font:16px/1.6 Inter,system-ui,sans-serif}
-a{color:var(--blue)}
-.wrap{max-width:760px;margin:0 auto;padding:24px 20px 64px}
-.top{display:flex;align-items:center;justify-content:space-between;gap:16px;padding-bottom:16px;border-bottom:1px solid var(--line)}
-.brand{display:flex;align-items:center;gap:10px;color:var(--text);text-decoration:none;font:700 18px 'Space Grotesk',system-ui,sans-serif;letter-spacing:.04em}
-.btn{display:inline-block;padding:10px 18px;border-radius:10px;background:var(--blue);color:var(--blue-ink);font-weight:600;text-decoration:none}
-h1,h2,h3{font-family:'Space Grotesk',system-ui,sans-serif;line-height:1.25}
-h1{font-size:34px;margin:32px 0 12px}
-h2{font-size:24px;margin:40px 0 12px}
-h3{font-size:18px;margin:24px 0 4px}
-p,li{color:var(--text-2)}
+:root{color-scheme:dark}
+html,body{font-size:16px;line-height:1.6}
+.wrap{max-width:760px;margin:0 auto;padding:0 20px 64px}
+.wrap .topbar{padding-left:0;padding-right:0;border-bottom:1px solid var(--line)}
+.guide a{color:var(--blue)}
+.cta{display:inline-block;padding:10px 18px;border-radius:10px;background:var(--blue);color:var(--blue-ink)!important;font-weight:600;text-decoration:none}
+.guide h1,.guide h2,.guide h3{font-family:var(--display);line-height:1.25}
+.guide h1{font-size:34px;margin:24px 0 12px}
+.guide h2{font-size:24px;margin:40px 0 12px}
+.guide h3{font-size:18px;margin:24px 0 4px}
+.guide p,.guide li{color:var(--text-2)}
 .lead{font-size:18px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:4px 18px 14px;margin:12px 0}
 .meta{font-size:14px;color:var(--text-3)}
 .back{margin-top:16px;font-size:14px}
-.back a{text-decoration:none}
 .back a:hover{text-decoration:underline}
 dt{font-weight:600;color:var(--text);margin-top:12px}
 dd{margin:2px 0 0;color:var(--text-2)}
-footer{margin-top:48px;padding-top:16px;border-top:1px solid var(--line);font-size:14px;color:var(--text-3)}
+.guide-foot{margin-top:48px;padding-top:16px;border-top:1px solid var(--line);font-size:14px;color:var(--text-3)}
 `;
 
 function scratchCard(t: (typeof SCRATCH_TYPES)[number]): string {
@@ -267,16 +264,14 @@ export function guidePage(version: string): string {
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap">
+  <script type="module" src="/src/guide.ts"></script>
   <style>${GUIDE_CSS}</style>
 </head>
 <body>
   <div class="wrap">
-    <header class="top">
-      <a class="brand" href="../">${LOGO}<span>SCRATCH HERO</span></a>
-      <a class="btn" href="../">Open the app</a>
-    </header>
-    <nav class="back"><a href="../">← Back to the Scratch Hero home page</a></nav>
-    <main>
+    <header class="topbar"><div class="topbar-l">${menuButton()}<a class="brand" href="../#/home">${LOGO}<span>SCRATCH HERO</span></a></div></header>
+    <main class="guide">
+      <p class="back"><a href="../#/home">← Back to the Scratch Hero home page</a></p>
       <h1>Practice guide: learn to scratch, one rhythm at a time</h1>
       <p class="lead">${esc(SUMMARY)}</p>
 
@@ -301,9 +296,9 @@ export function guidePage(version: string): string {
       <h2 id="faq">Questions</h2>
       <dl>${FAQ.map(({ q, a }) => `<dt>${esc(q)}</dt><dd>${esc(a)}</dd>`).join('')}</dl>
 
-      <p style="margin-top:32px"><a class="btn" href="../">Start practicing</a> &nbsp; <a href="../">← Back to the home page</a></p>
+      <p style="margin-top:32px"><a class="cta" href="../#/lessons">Start practicing</a> &nbsp; <a href="../#/home">← Back to the home page</a></p>
     </main>
-    <footer>${NAME} v${esc(version)} · free and open source (MIT) · <a href="${REPO_URL}">GitHub</a> · Scratch definitions follow Wikipedia (<a href="https://en.wikipedia.org/wiki/Scratching">Scratching</a>, <a href="https://en.wikipedia.org/wiki/Turntablism">Turntablism</a>).</footer>
+    <footer class="guide-foot">${NAME} v${esc(version)} · free and open source (MIT) · <a href="${REPO_URL}">GitHub</a> · Scratch definitions follow Wikipedia (<a href="https://en.wikipedia.org/wiki/Scratching">Scratching</a>, <a href="https://en.wikipedia.org/wiki/Turntablism">Turntablism</a>).</footer>
   </div>
 </body>
 </html>
@@ -423,10 +418,13 @@ ${url(GUIDE_URL, '0.8')}
 `;
 }
 
-/** Every generated file, by its path from the site root. */
+/**
+ * Every generated text file, by its path from the site root. (The guide page
+ * is built by Vite as its own page, from guide/index.html, so its menu script
+ * gets bundled.)
+ */
 export function seoFiles(version: string, lastmod: string): Record<string, string> {
   return {
-    'guide/index.html': guidePage(version),
     'llms.txt': llmsTxt(),
     'llms-full.txt': llmsFullTxt(version),
     'robots.txt': robotsTxt(),
