@@ -55,9 +55,9 @@ export const homeScreen: Screen = (root) => {
             <button class="hero-play" id="h-play" aria-label="Play the demo">${PLAY}</button>
           </div>
         </div>
-        <a class="hero-down" href="#home-about" aria-label="Scroll down">
+        <button class="hero-down" id="h-down" aria-label="Scroll down">
           <svg width="22" height="22" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M5 8l5 5 5-5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </a>
+        </button>
       </section>
 
       <section class="home-sec reveal" id="home-about">
@@ -159,6 +159,11 @@ export const homeScreen: Screen = (root) => {
   wire();
   draw(shown);
   $('h-play').addEventListener('click', play);
+  // A button, not a #link: the router would take a new hash for a page change and rebuild the home page.
+  $('h-down').addEventListener('click', () => {
+    const smooth = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    $('home-about').scrollIntoView({ behavior: smooth ? 'smooth' : 'auto' });
+  });
 
   // Arriving from inside the app (a click), the browser lets the sound start
   // by itself; on a fresh page load it waits for the play button.
