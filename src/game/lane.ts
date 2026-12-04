@@ -6,10 +6,10 @@ import type { Judgement, StrokeResult } from './scoring';
 export const W = 720;
 /** The lane's height follows the space left on the page; this is its smallest. */
 const MIN_H = 320;
-/** Room under the hit line (about two beats), for the trail you just drew and the column labels. */
-const BELOW_HIT = 220;
+/** Room under the hit line (about two and a half beats), for the trail you just drew and the column labels. */
+const BELOW_HIT = 270;
 /** On a short lane that room is capped at this part of the height, to keep the notes ahead in view. */
-const BELOW_HIT_MAX_PART = 0.35;
+const BELOW_HIT_MAX_PART = 0.4;
 /** Beats of music visible above the hit line, whatever the lane's height. */
 const BEATS_AHEAD = 6;
 /** Zoom limits: notes stay readable on a short lane and don't spread out too far on a tall one. */
