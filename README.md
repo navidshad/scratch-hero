@@ -27,6 +27,7 @@ Plug in a DJ controller (or use the keyboard). Notes fall in two columns, pull a
 - **Two views in sync**: a one-line rhythm staff you can count out loud, and a falling lane with your jog trail.
 - **Fair scoring**: timing and direction count, not how far you turn the record.
 - **Listen first**: a virtual player plays any exercise so you hear and see how it should go.
+- **See the sound on the record**: its waveform runs beside the lane with a needle marker, so you know where it is silent.
 - **Free play**: no notes and no score. Practice anything over the music and watch your jog trail against the beat.
 - **Backing music** that follows your tempo: recorded drum loops, a synth groove, or a metronome.
 - **No backend, no account.** A static site; your settings stay in your browser.

@@ -417,3 +417,7 @@ kbd { font-family: var(--body); font-size: 12px; border: 1px solid var(--line-2)
 
 /* ── free play: no rhythm staff, the lane takes its room ── */
 .practice.free .staff-wrap { display: none; }
+
+/* ── the sound on the record, down the lane's right edge (src/game/wave.ts) ── */
+.lane-wrap canvas.wave-strip { position: absolute; top: 84px; right: 10px; bottom: 44px; width: 64px; height: calc(100% - 128px); border-radius: 10px; background: rgba(15, 18, 26, .72); border: 1px solid var(--line); pointer-events: none; }
+@media (max-width: 760px) { .lane-wrap canvas.wave-strip { top: 66px; right: 6px; width: 40px; height: calc(100% - 110px); } }

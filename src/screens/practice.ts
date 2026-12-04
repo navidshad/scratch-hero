@@ -8,6 +8,7 @@ import { MoveCounter } from '../game/free';
 import { Ghost } from '../game/ghost';
 import { Scorer } from '../game/scoring';
 import { Staff, type StaffBar, type StaffFrame } from '../game/staff';
+import { WaveStrip } from '../game/wave';
 import { handStyle } from '../input/virtual/hand';
 import { AutoInput } from '../input/virtual/player';
 import { KeyboardInput } from '../input/keyboard';
@@ -102,6 +103,7 @@ export const practiceScreen: Screen = (root, param) => {
 
       <div class="lane-wrap" id="lane-wrap">
         <canvas id="lane" aria-label="Practice lane"></canvas>
+        <canvas id="wave" class="wave-strip" role="img" aria-label="The sound on the record and where the needle is"></canvas>
         <!-- During a run: accuracy and combo, and in a timed run the time left on a ring. -->
         <div class="lane-hud hidden" id="hud">
           <div class="hud-ring hidden" id="hud-ring" role="timer" aria-label="Time left">
@@ -223,6 +225,9 @@ export const practiceScreen: Screen = (root, param) => {
   /** Free play: what the last run was, shown on the start overlay. */
   let lastFree = '';
   const eng = audio();
+  const wave = new WaveStrip($<HTMLCanvasElement>('wave'));
+  // The chosen sound goes on the record now, so the strip shows it before the first run.
+  void eng.setVoice(settings.voice);
   // Fetch the chosen loop now, so it is ready when the music starts.
   void eng.preloadGroove(grooveById(settings.groove))?.catch(() => {});
   const clock = new Clock(eng.ctx);
@@ -590,6 +595,8 @@ export const practiceScreen: Screen = (root, param) => {
     }
 
     if (audioOn) eng.updateVoice(travel(st), st.fader);
+    const rec = eng.record();
+    wave.draw(rec.data, rec.at, st.fader);
     const past = lane.visibleRange(settings.bpm).past;
     lane.draw({
       now,
