@@ -1,6 +1,6 @@
 import { LOGO, MENU_ICON } from './app';
 import { exerciseById, exercisesFor, SCRATCH_TYPES, scratchById } from './music/catalog';
-import { loadSettings } from './storage';
+import { isSetupDone, loadSettings } from './storage';
 
 /**
  * The app-wide menu: a drawer that slides in from the left, opened by the
@@ -17,13 +17,16 @@ interface Page {
   hash: string;
   label: string;
   icon: string;
+  /** Open before setup is done (the rest wait for it). */
+  always?: boolean;
 }
 
 const icon = (d: string) =>
   `<svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="${d}" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
 const PAGES: Page[] = [
-  { hash: '#/connect', label: 'Home', icon: icon('M3 9.5 10 4l7 5.5V16a1 1 0 0 1-1 1h-3.5v-4.5h-5V17H4a1 1 0 0 1-1-1z') },
+  { hash: '#/home', label: 'Home', icon: icon('M3 9.5 10 4l7 5.5V16a1 1 0 0 1-1 1h-3.5v-4.5h-5V17H4a1 1 0 0 1-1-1z') },
+  { hash: '#/connect', label: 'Setup', icon: icon('M10 7.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M4.7 15.3l1.4-1.4M13.9 6.1l1.4-1.4'), always: true },
   { hash: '#/lessons', label: 'All lessons', icon: icon('M4 4h5a2 2 0 0 1 2 2v10a2 2 0 0 0-2-2H4zM16 4h-5M16 4v10h-5') },
   { hash: '#/free', label: 'Free play', icon: icon('M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM10 9.5v1M10 3v3') },
 ];
@@ -54,20 +57,24 @@ export function initNav(): void {
     // the practice screen saves it as the last exercise.
     const last = exerciseById(exId ?? loadSettings().exerciseId);
     const lastType = scratchById(last.scratchId);
+    const ready = isSetupDone();
     drawer.innerHTML = `
       <div class="nav-head">
         <button class="icon-btn menu-btn" data-menu-close aria-label="Close menu" aria-expanded="true">${MENU_ICON}</button>
-        <a class="brand" href="#/connect">${LOGO}<span>SCRATCH HERO</span></a>
+        <a class="brand" href="#/home">${LOGO}<span>SCRATCH HERO</span></a>
       </div>
       <ul class="nav-pages">
-        ${PAGES.map(
-          (p) =>
-            `<li><a href="${p.hash}"${p.hash === here ? ' aria-current="page"' : ''}>${p.icon}<span>${p.label}</span></a></li>`,
-        ).join('')}
-        <li><a href="#/practice/${last.id}"${here === '#/practice' ? ' aria-current="page"' : ''}>${icon('M6 4l10 6-10 6z')}<span>Practice<small>${lastType.name} · ${last.title}</small></span></a></li>
+        ${PAGES.filter((p) => ready || p.always || p.hash === '#/home')
+          .map(
+            (p) =>
+              `<li><a href="${p.hash}"${p.hash === here ? ' aria-current="page"' : ''}>${p.icon}<span>${p.label}</span></a></li>`,
+          )
+          .join('')}
+        ${ready ? '' : '<li class="nav-locked">Lessons and free play open once setup is done.</li>'}
+        <li${ready ? '' : ' class="hidden"'}><a href="#/practice/${last.id}"${here === '#/practice' ? ' aria-current="page"' : ''}>${icon('M6 4l10 6-10 6z')}<span>Practice<small>${lastType.name} · ${last.title}</small></span></a></li>
       </ul>
-      <h2 class="nav-title">Lessons</h2>
-      <div class="nav-lessons">
+      <h2 class="nav-title${ready ? '' : ' hidden'}">Lessons</h2>
+      <div class="nav-lessons${ready ? '' : ' hidden'}">
         ${SCRATCH_TYPES.filter((t) => t.playable)
           .map(
             (t) => `

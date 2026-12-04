@@ -37,7 +37,8 @@ export class RhythmDemo {
   /** The virtual player's hands. */
   readonly input: AutoInput;
   private clock: Clock;
-  private strokes: Stroke[] = [];
+  /** Every stroke the demo plays (all loops), in song time. */
+  readonly strokes: Stroke[] = [];
   private raf = 0;
   private playing = false;
 
@@ -45,11 +46,12 @@ export class RhythmDemo {
     readonly exercise: Exercise,
     readonly bpm: number,
     private groove: Groove,
+    readonly loops = LOOPS,
   ) {
     this.clock = new Clock(audio().ctx);
     this.loopSec = loopSeconds(exercise.bars, bpm);
     const loop = buildLoop(exercise.bars, bpm);
-    for (let n = 0; n < LOOPS; n++) this.strokes.push(...loopStrokes(loop, this.loopSec, n));
+    for (let n = 0; n < loops; n++) this.strokes.push(...loopStrokes(loop, this.loopSec, n));
     this.input = new AutoInput(this.strokes, () => this.clock.now(), handStyle(exercise.scratchId));
   }
 
@@ -69,7 +71,7 @@ export class RhythmDemo {
     eng.startBeat(this.clock, this.bpm, COUNT_IN_BEATS, this.groove);
     const frame = () => {
       const now = this.clock.now();
-      if (now >= LOOPS * this.loopSec) return this.stop();
+      if (now >= this.loops * this.loopSec) return this.stop();
       // The same line the practice screen runs for the player's controller.
       const st = this.input.state();
       eng.updateVoice(travel(st), st.fader);
@@ -90,6 +92,11 @@ export class RhythmDemo {
     eng.stopBeat();
     eng.resetVoice();
     this.onEnd();
+  }
+
+  /** Song time of an event stamped with performance.now(). */
+  songTime(perfMs: number): number {
+    return this.clock.fromPerf(perfMs);
   }
 
   get isPlaying(): boolean {

@@ -387,13 +387,13 @@ export const connectScreen: Screen = (root) => {
     $('dev-name').textContent = input?.name ?? '';
   });
   $('kbd').addEventListener('click', () => {
-    saveSettings({ inputMode: 'keyboard' });
+    saveSettings({ inputMode: 'keyboard', setupDone: true });
     go('#/lessons');
   });
   $('start').addEventListener('click', () => {
     if (!input) return;
     saveMap(input.name ?? '', map);
-    saveSettings({ inputMode: 'midi', deviceName: input.name ?? null });
+    saveSettings({ inputMode: 'midi', deviceName: input.name ?? null, setupDone: true });
     go('#/lessons');
   });
 

@@ -19,6 +19,8 @@ export interface Settings {
   voice: string;
   /** How long a run lasts, in seconds; 0 = endless (until the player finishes it). */
   lengthSec: number;
+  /** The player finished setup (a controller learned, or keyboard chosen). Lessons and free play wait for it. */
+  setupDone: boolean;
 }
 
 const DEFAULTS: Settings = {
@@ -30,6 +32,7 @@ const DEFAULTS: Settings = {
   latencyMs: 0,
   lengthSec: 0,
   voice: 'ahh',
+  setupDone: false,
 };
 
 function read<T>(key: string, fallback: T): T {
@@ -42,8 +45,13 @@ function read<T>(key: string, fallback: T): T {
 }
 
 export function loadSettings(): Settings {
-  return read(KEY_SETTINGS, DEFAULTS);
+  const s = read(KEY_SETTINGS, DEFAULTS);
+  // Settings saved before setupDone existed: that player already used the app, so setup counts as done.
+  if (localStorage.getItem(KEY_SETTINGS) && !/"setupDone"/.test(localStorage.getItem(KEY_SETTINGS)!)) s.setupDone = true;
+  return s;
 }
+
+export const isSetupDone = () => loadSettings().setupDone;
 
 export function saveSettings(patch: Partial<Settings>): Settings {
   const next = { ...loadSettings(), ...patch };
