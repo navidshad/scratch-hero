@@ -1,5 +1,8 @@
 import type { Sample } from '../input/types';
 
+/** Strokes the record must travel to start a move: less is a resting hand's jitter. */
+const MIN_MOVE = 0.05;
+
 /**
  * Free play has no notes to score, so it counts the record moves instead:
  * each push and each pull is one move. Samples arrive one at a time.
@@ -24,7 +27,18 @@ export class MoveCounter {
   }
 
   push(s: Sample): void {
-    // TODO(human): update `count`, `dir` and `edge` from this sample.
-    void [s, this.dir, this.edge]; // placeholder, so it type-checks until then: remove
+    if (this.edge === null) {
+      this.edge = s.pos;
+      return;
+    }
+    const d = s.pos - this.edge;
+    const way = d > 0 ? 1 : -1;
+    // Going on the same way only carries the edge along; a new way has to travel far enough to count.
+    if (way !== this.dir) {
+      if (Math.abs(d) < MIN_MOVE) return;
+      this.dir = way;
+      this.count++;
+    } else if (d === 0) return;
+    this.edge = s.pos;
   }
 }
