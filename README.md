@@ -27,7 +27,9 @@ Plug in a DJ controller (or use the keyboard). Notes fall in two columns, pull a
 - **Two views in sync**: a one-line rhythm staff you can count out loud, and a falling lane with your jog trail.
 - **Fair scoring**: timing and direction count, not how far you turn the record.
 - **Listen first**: a virtual player plays any exercise so you hear and see how it should go.
-- **Backing music** that follows your tempo: recorded drum loops, a synth groove, or a metronome.
+- **See the sound on the record**: its waveform runs beside the lane with a needle marker, so you know where it is silent.
+- **Free play**: no notes and no score. Practice anything over the music and watch your jog trail against the beat.
+- **Backing music** that follows your tempo: recorded drum loops, a synth groove, or a metronome. Preview any track or jog sound before you play.
 - **No backend, no account.** A static site; your settings stay in your browser.
 
 ## Getting started
@@ -54,7 +56,7 @@ How far you turn the jog is up to you: a short note needs only a small move. Wha
 | White hit line | Where the note is judged |
 | Your trail | Swings toward the column you move to; bold when the fader is open, faint when closed |
 
-A note is judged by **what your hand does nearest to it**: the move you are in when it reaches the hit line (starting a bit early is fine), or else the move that starts nearest to it, within ±180 ms. The right way is a hit; the other way is a miss marked **WRONG WAY**.
+A note is judged by **what your hand does nearest to it**: the move you are in when it reaches the hit line (starting a bit early is fine), or else the move that starts nearest to it, within ±180 ms. The right way is a hit; the other way is a miss marked **WRONG WAY**. A hit within 35 ms of the note, early or late, is **PERFECT**; any other hit is **GOOD**.
 
 ### Controls
 

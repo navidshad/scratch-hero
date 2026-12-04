@@ -25,6 +25,7 @@ const icon = (d: string) =>
 const PAGES: Page[] = [
   { hash: '#/connect', label: 'Home', icon: icon('M3 9.5 10 4l7 5.5V16a1 1 0 0 1-1 1h-3.5v-4.5h-5V17H4a1 1 0 0 1-1-1z') },
   { hash: '#/lessons', label: 'All lessons', icon: icon('M4 4h5a2 2 0 0 1 2 2v10a2 2 0 0 0-2-2H4zM16 4h-5M16 4v10h-5') },
+  { hash: '#/free', label: 'Free play', icon: icon('M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM10 9.5v1M10 3v3') },
 ];
 
 export function initNav(): void {

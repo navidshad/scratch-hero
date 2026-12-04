@@ -1,12 +1,15 @@
 import { go, LISTEN_ICON, menuButton, session, STOP_ICON, type Screen } from '../app';
 import { audio } from '../audio/engine';
 import { GROOVES, grooveById } from '../audio/grooves';
+import { GroovePreview, VoicePreview } from '../audio/preview';
 import { fromFile, fromMic, loadCustom, RECORD_SEC, saveCustom } from '../audio/custom-voice';
 import { VOICES, voiceById } from '../audio/voices';
 import { Lane } from '../game/lane';
+import { MoveCounter } from '../game/free';
 import { Ghost } from '../game/ghost';
 import { Scorer } from '../game/scoring';
 import { Staff, type StaffBar, type StaffFrame } from '../game/staff';
+import { WaveStrip } from '../game/wave';
 import { handStyle } from '../input/virtual/hand';
 import { AutoInput } from '../input/virtual/player';
 import { KeyboardInput } from '../input/keyboard';
@@ -41,6 +44,9 @@ const LENGTHS: [number, string][] = [
   [120, '2 min'],
   [300, '5 min'],
 ];
+/** Free play: no written rhythm, so no notes and no score. Not part of the lesson catalog. */
+const FREE: Omit<Exercise, 'bpm'> = { id: 'free', scratchId: 'baby', title: 'Free play', focus: 'Practice anything over the music.', bars: [] };
+
 /** Circumference of the HUD's time ring (r = 17). */
 const RING = 2 * Math.PI * 17;
 
@@ -71,14 +77,15 @@ const fmtTime = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60
 export const practiceScreen: Screen = (root, param) => {
   let settings = loadSettings();
   if (param && EXERCISES.some((e) => e.id === param)) settings = saveSettings({ exerciseId: param });
-  const exercise: Exercise = exerciseById(settings.exerciseId);
+  const free = param === FREE.id;
+  const exercise: Exercise = free ? { ...FREE, bpm: settings.bpm } : exerciseById(settings.exerciseId);
 
   // The ≡ menu picks the exercise; the header just names it, e.g. "Baby 1 · Quarter notes".
   const type = scratchById(exercise.scratchId);
-  const title = `${type.name} ${exercisesFor(type.id).indexOf(exercise) + 1} · ${exercise.title}`;
+  const title = free ? exercise.title : `${type.name} ${exercisesFor(type.id).indexOf(exercise) + 1} · ${exercise.title}`;
 
   root.innerHTML = `
-    <main class="practice">
+    <main class="practice${free ? ' free' : ''}">
       <div class="head">
         <div class="l">
           ${menuButton()}
@@ -95,6 +102,8 @@ export const practiceScreen: Screen = (root, param) => {
         <canvas id="staff" aria-label="Rhythm of the exercise as music notes"></canvas>
       </div>
 
+      <div class="lane-area">
+        <canvas id="wave" class="wave-strip" role="img" aria-label="The sound on the record and where the needle is"></canvas>
       <div class="lane-wrap" id="lane-wrap">
         <canvas id="lane" aria-label="Practice lane"></canvas>
         <!-- During a run: accuracy and combo, and in a timed run the time left on a ring. -->
@@ -107,7 +116,7 @@ export const practiceScreen: Screen = (root, param) => {
             <span id="hud-left"></span>
           </div>
           <div class="hud-score">
-            <span class="k">Accuracy</span>
+            <span class="k">${free ? 'Moves' : 'Accuracy'}</span>
             <span class="v"><b id="acc">–</b><span class="combo" id="combo"></span></span>
           </div>
         </div>
@@ -129,9 +138,10 @@ export const practiceScreen: Screen = (root, param) => {
             <button class="btn primary" id="resume">Resume</button>
             <button class="btn" id="pause-listen">${LISTEN_ICON}<span>Listen</span></button>
             <button class="btn" id="restart">Restart</button>
-            <button class="btn" id="finish">Finish &amp; see score</button>
+            <button class="btn" id="finish">${free ? 'Finish' : 'Finish &amp; see score'}</button>
           </div>
         </div>
+      </div>
       </div>
 
       <!-- One bar under the lane: play and time, what the jog and fader are doing, session settings. -->
@@ -182,13 +192,22 @@ export const practiceScreen: Screen = (root, param) => {
         <section>
           <h3>Music</h3>
           <div class="grooves" role="radiogroup" aria-label="Backing music">
-            ${GROOVES.map((g) => `<label class="groove"><input type="radio" name="groove" value="${g.id}"><span>${g.name}</span></label>`).join('')}
+            ${GROOVES.map(
+              (g) =>
+                `<div class="groove-item"><label class="groove"><input type="radio" name="groove" value="${g.id}"><span>${g.name}</span></label>${
+                  g.id === 'off' ? '' : `<button class="groove-play" data-groove="${g.id}"></button>`
+                }</div>`,
+            ).join('')}
           </div>
+          <p class="hint">The speaker plays a few bars at your tempo.</p>
         </section>
         <section>
           <h3>Jog sound</h3>
           <div class="grooves" role="radiogroup" aria-label="Sound on the record">
-            ${VOICES.map((v) => `<label class="groove"><input type="radio" name="voice" value="${v.id}"><span>${v.name}</span></label>`).join('')}
+            ${VOICES.map(
+              (v) =>
+                `<div class="groove-item"><label class="groove"><input type="radio" name="voice" value="${v.id}"><span>${v.name}</span></label><button class="groove-play" data-voice="${v.id}"></button></div>`,
+            ).join('')}
           </div>
           <p class="hint">A real voice sounds best. Load a short sound (an “ahh”, a word) or record one: it starts where the sound starts, and stays in this browser.</p>
           <div class="voice-own">
@@ -213,10 +232,31 @@ export const practiceScreen: Screen = (root, param) => {
   const lane = new Lane(canvas);
   const staff = new Staff($<HTMLCanvasElement>('staff'), 720);
   const recorder = new Recorder();
+  /** Free play: counts what the hands do, in place of a score. */
+  const moves = new MoveCounter();
+  /** Free play: what the last run was, shown on the start overlay. */
+  let lastFree = '';
   const eng = audio();
+  const wave = new WaveStrip($<HTMLCanvasElement>('wave'));
+  // The chosen sound goes on the record now, so the strip shows it before the first run.
+  void eng.setVoice(settings.voice);
   // Fetch the chosen loop now, so it is ready when the music starts.
   void eng.preloadGroove(grooveById(settings.groove))?.catch(() => {});
   const clock = new Clock(eng.ctx);
+  const preview = new GroovePreview(
+    () => renderPreview(),
+    () => paused,
+  );
+  const voicePreview = new VoicePreview(
+    () => renderPreview(),
+    () => paused,
+    () => settings.voice,
+  );
+  /** One preview at a time, and none once a run plays. */
+  const stopPreviews = () => {
+    preview.stop();
+    voicePreview.stop();
+  };
 
   let input: InputSource | null = null;
   let loop: Stroke[] = [];
@@ -299,6 +339,7 @@ export const practiceScreen: Screen = (root, param) => {
 
   /** Endless run: keep at least one loop ready beyond what the lane can show. */
   function addLoops(now: number) {
+    if (free) return; // nothing is written: the loop has no length
     const ahead = now + lane.visibleRange(settings.bpm).future + loopSec();
     while (loopsBuilt * loopSec() < ahead) {
       scorer!.add(loopStrokes(loop, loopSec(), loopsBuilt++));
@@ -333,8 +374,12 @@ export const practiceScreen: Screen = (root, param) => {
 
   function renderStatic() {
     const t = scratchById(exercise.scratchId);
-    $('details').innerHTML = `
-      <section>
+    const about = free
+      ? `<section>
+        <h4>Free play</h4>
+        <p>No notes and no score. Try any scratch over the music; the lane draws what your hands do against the beat.</p>
+      </section>`
+      : `<section>
         <h4>This exercise</h4>
         <p>${exercise.focus}</p>
         <dl>
@@ -342,7 +387,9 @@ export const practiceScreen: Screen = (root, param) => {
           <dt>Fader</dt><dd class="fader-note">${t.fader}</dd>
           <dt>Tempo</dt><dd>Start around ${exercise.bpm} BPM.</dd>
         </dl>
-      </section>
+      </section>`;
+    $('details').innerHTML = `
+      ${about}
       <section>
         <h4>Controls</h4>
         ${controlsHelp(input)}
@@ -356,14 +403,18 @@ export const practiceScreen: Screen = (root, param) => {
     $('hud-ring').classList.toggle('hidden', !settings.lengthSec || !!auto);
     $('pause-menu').classList.toggle('hidden', !paused);
     if (paused) {
-      $('pause-info').textContent = `${fmtTime(Math.max(0, pausedAt))} played · ${$('acc').textContent} so far. Resume counts you in again.`;
+      const soFar = free ? `${moves.count} moves` : $('acc').textContent;
+      $('pause-info').textContent = `${fmtTime(Math.max(0, pausedAt))} played · ${soFar} so far. Resume counts you in again.`;
     }
     if (!running) {
       $('msg-big').textContent = exercise.title;
       const len = LENGTHS.find(([sec]) => sec === settings.lengthSec)?.[1];
-      $('msg-small').textContent = settings.lengthSec
-        ? `${t.tip} It loops for ${len}, then shows your score.`
-        : `${t.tip} It loops until you pause and finish.`;
+      const tip = free ? 'Scratch anything over the music.' : t.tip;
+      $('msg-small').textContent = free
+        ? `${lastFree || tip} ${settings.lengthSec ? `A run lasts ${len}.` : 'It runs until you pause and finish.'}`
+        : settings.lengthSec
+          ? `${tip} It loops for ${len}, then shows your score.`
+          : `${tip} It loops until you pause and finish.`;
       $('msg-notice').textContent = notice;
       $('msg-notice').classList.toggle('hidden', !notice);
       $('msg-keys').innerHTML =
@@ -409,12 +460,15 @@ export const practiceScreen: Screen = (root, param) => {
     const last = recorder.samples[recorder.samples.length - 1];
     if (needResync) {
       scorer!.resync(last);
+      moves.resync();
       needResync = false;
     } else scorer!.feed(last);
+    if (free && last.t >= 0) moves.push(last); // the count-in does not count
   }
 
   /** Start a run. With `listen`, the virtual player plays it (see `auto`). */
   async function start(listen = false) {
+    stopPreviews();
     showPanel(false); // the drawer would cover the lane
     await eng.resume();
     await eng.setVoice(settings.voice);
@@ -422,6 +476,7 @@ export const practiceScreen: Screen = (root, param) => {
     eng.resetVoice(); // new hands: don't hear the jump to where they are
     input?.recenter();
     recorder.clear();
+    moves.reset();
     rebuild();
     // The same strokes the scorer judges (the array grows as loops are added).
     auto = listen ? new AutoInput(strokes, () => clock.now(), handStyle(exercise.scratchId)) : null;
@@ -456,6 +511,7 @@ export const practiceScreen: Screen = (root, param) => {
   async function resume() {
     if (!paused) return;
     paused = false;
+    stopPreviews(); // after `paused`, so the audio is not frozen again
     const at = Math.max(0, pausedAt); // paused during the first count-in: start from the top
     holdUntil = at;
     needResync = true;
@@ -509,6 +565,7 @@ export const practiceScreen: Screen = (root, param) => {
       eng.resetVoice(); // the player's hands take the voice back
       if (aside) return backToPause();
     }
+    if (free && now > 0) lastFree = `Last run: ${fmtTime(now)}, ${moves.count} moves.`;
     running = false;
     paused = false;
     holdUntil = -Infinity;
@@ -548,7 +605,7 @@ export const practiceScreen: Screen = (root, param) => {
         if (now < 0) countIn = Math.ceil(-now / beatSec());
       }
       const sum = scorer!.summary();
-      $('acc').textContent = sum.total ? `${Math.round(sum.accuracy)}%` : '–';
+      $('acc').textContent = free ? String(moves.count) : sum.total ? `${Math.round(sum.accuracy)}%` : '–';
       $('combo').textContent = scorer!.combo > 1 ? `×${scorer!.combo}` : '';
       $('time').textContent = fmtTime(Math.max(0, now));
       if (settings.lengthSec && !auto) {
@@ -558,13 +615,18 @@ export const practiceScreen: Screen = (root, param) => {
         // Time's up: end the run and show the score.
         if (now >= settings.lengthSec && !paused) return stop(true);
       }
-      const loopN = Math.floor(now / loopSec()) + 1;
-      $('loops').textContent = (auto ? 'Listening · ' : '') + (now >= 0 ? `Loop ${loopN}` : 'Get ready');
+      // Free play has no loop: count bars instead.
+      const loopN = Math.floor(now / (free ? barSec() : loopSec())) + 1;
+      $('loops').textContent = (auto ? 'Listening · ' : '') + (now >= 0 ? `${free ? 'Bar' : 'Loop'} ${loopN}` : 'Get ready');
       // Listening ends by itself, with no score.
       if (auto && loopN > LISTEN_LOOPS) return stop(false);
     }
 
-    if (audioOn) eng.updateVoice(travel(st), st.fader);
+    // A jog sound preview has the record while it plays.
+    const previewing = voicePreview.tick();
+    if (audioOn && !previewing) eng.updateVoice(travel(st), st.fader);
+    const rec = eng.record();
+    wave.draw(rec.data, rec.at, previewing ? 1 : st.fader);
     const past = lane.visibleRange(settings.bpm).past;
     lane.draw({
       now,
@@ -577,8 +639,10 @@ export const practiceScreen: Screen = (root, param) => {
       countIn,
     });
 
-    const sb = staffBars(now);
-    staff.draw({ ...sb, judged: (m) => (running ? scorer!.results[m]?.judgement : null) });
+    if (!free) {
+      const sb = staffBars(now);
+      staff.draw({ ...sb, judged: (m) => (running ? scorer!.results[m]?.judgement : null) });
+    }
 
     // jog + fader mini views. The needle turns 1:1 with the real wheel.
     $('jog-needle').setAttribute('transform', `rotate(${(st.jogTurns * 360) % 360} 70 70)`);
@@ -596,9 +660,12 @@ export const practiceScreen: Screen = (root, param) => {
    * smaller ones it slides in from the right (CSS decides, at 1100px).
    */
   const panelOpen = () => root.querySelector('.practice')!.classList.contains('panel-open');
+  let panelWasOpen = false;
   const showPanel = (open: boolean) => {
     root.querySelector('.practice')!.classList.toggle('panel-open', open);
     $('panel-btn').setAttribute('aria-expanded', String(open));
+    if (!open && panelWasOpen) stopPreviews(); // the drawer closed: its buttons are gone
+    panelWasOpen = open;
     if (open) $('panel-close').focus();
   };
 
@@ -629,6 +696,25 @@ export const practiceScreen: Screen = (root, param) => {
     $('session-lock').classList.toggle('hidden', !locked);
     $('chip-bpm').textContent = String(settings.bpm);
     $('chip-groove').textContent = ` · ${grooveById(settings.groove).name}`;
+    renderPreview();
+  }
+
+  /** The speaker buttons beside the music and jog sound choices. Off while a run is playing. */
+  function renderPreview() {
+    root.querySelectorAll<HTMLButtonElement>('.groove-play').forEach((b) => {
+      const { groove, voice } = b.dataset;
+      const name = voice ? voiceById(voice).name : grooveById(groove!).name;
+      const on = voice ? voicePreview.playing === voice : preview.playing?.id === groove;
+      // Redraw only on a change: replacing the icon under the pointer can swallow a click.
+      if (b.dataset.on !== String(on)) {
+        b.dataset.on = String(on);
+        b.innerHTML = on ? STOP_ICON : LISTEN_ICON;
+        b.classList.toggle('playing', on);
+        b.title = on ? 'Stop' : 'Preview';
+        b.setAttribute('aria-label', `${on ? 'Stop' : 'Preview'} ${name}`);
+      }
+      b.disabled = running && !paused;
+    });
   }
 
   const showDetails = (open: boolean) => {
@@ -665,6 +751,7 @@ export const practiceScreen: Screen = (root, param) => {
   // The sound can change any time, even mid-run: try them while you scratch.
   root.querySelectorAll<HTMLInputElement>('input[name="voice"]').forEach((r) =>
     r.addEventListener('change', async () => {
+      voicePreview.stop();
       settings = saveSettings({ voice: r.value });
       await eng.setVoice(settings.voice);
       $('voice-msg').textContent = '';
@@ -701,6 +788,18 @@ export const practiceScreen: Screen = (root, param) => {
       renderSession();
     }),
   );
+  root.querySelectorAll<HTMLButtonElement>('.groove-play').forEach((b) =>
+    b.addEventListener('click', async () => {
+      const { groove, voice } = b.dataset;
+      const wasOn = b.classList.contains('playing');
+      stopPreviews();
+      if (wasOn) return;
+      if (!voice) return void preview.play(grooveById(groove!), settings.bpm);
+      $('voice-msg').textContent = '';
+      if (voice === 'custom' && !(await hasCustom())) $('voice-msg').textContent = 'No sound yet: load a file or record one.';
+      else void voicePreview.play(voice);
+    }),
+  );
   const setBpm = (bpm: number) => {
     const old = settings.bpm;
     settings = saveSettings({ bpm: Math.min(BPM_MAX, Math.max(BPM_MIN, bpm)) });
@@ -708,6 +807,7 @@ export const practiceScreen: Screen = (root, param) => {
     if (paused) retime(old / settings.bpm);
     else rebuild();
     renderStatic();
+    if (preview.playing) void preview.play(preview.playing, settings.bpm);
   };
   $('slower').addEventListener('click', () => setBpm(settings.bpm - 5));
   $('faster').addEventListener('click', () => setBpm(settings.bpm + 5));
@@ -740,6 +840,9 @@ export const practiceScreen: Screen = (root, param) => {
   };
   window.addEventListener('resize', onResize);
 
+  // No rhythm to listen to, and no lesson tempo to go back to.
+  if (free) for (const id of ['msg-listen', 'pause-listen', 'bpm-lesson']) $(id).classList.add('hidden');
+
   rebuild();
   renderStatic();
   setupInput();
@@ -748,6 +851,7 @@ export const practiceScreen: Screen = (root, param) => {
   return () => {
     cancelAnimationFrame(raf);
     aside = null; // leaving the page ends the paused run too
+    stopPreviews();
     if (running) stop(false);
     input?.dispose();
     window.removeEventListener('keydown', onKey);

@@ -186,7 +186,8 @@ body.nav-open .nav-drawer { transform: none; visibility: visible; }
 .ex-title { margin: 0; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-family: var(--display); font-weight: 700; font-size: 20px; }
 .lane-wrap { position: relative; width: 720px; max-width: 100%; border-radius: 16px; overflow: hidden; background: var(--lane); }
 /* The lane takes all the height the rest of the practice screen leaves. */
-.practice > .lane-wrap { flex: 1 1 0; min-height: 320px; }
+.practice > .lane-area { position: relative; flex: 1 1 0; min-height: 320px; width: 720px; max-width: 100%; display: flex; flex-direction: column; }
+.lane-area > .lane-wrap { flex: 1; min-height: 0; }
 .lane-wrap canvas { width: 100%; height: 100%; display: block; }
 /* Over the lane: the start screen and the pause menu share this look. */
 .lane-overlay { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 16px; text-align: center; background: rgba(11,13,18,.82); backdrop-filter: blur(3px); }
@@ -262,7 +263,7 @@ kbd { font-family: var(--body); font-size: 12px; border: 1px solid var(--line-2)
 .fader-note { color: var(--amber); white-space: nowrap; }
 .staff-wrap { width: 720px; max-width: 100%; aspect-ratio: 720 / 132; border-radius: 16px 16px 0 0; overflow: hidden; background: var(--lane); border-bottom: 1px solid var(--line); }
 .staff-wrap canvas { width: 100%; height: 100%; display: block; }
-.staff-wrap + .lane-wrap { border-radius: 0 0 16px 16px; }
+.staff-wrap + .lane-area > .lane-wrap { border-radius: 0 0 16px 16px; }
 
 /* ── practice: the bar under the lane (play, time, jog, fader, session) ── */
 .deck-bar {
@@ -414,3 +415,25 @@ kbd { font-family: var(--body); font-size: 12px; border: 1px solid var(--line-2)
 .ex-listen.playing { background: var(--blue); border-color: var(--blue); color: var(--blue-ink); }
 .ex-listen:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 @media (max-width: 700px) { .ex-list li.wide { grid-column: auto; } }
+
+/* ── free play: no rhythm staff, the lane takes its room ── */
+.practice.free .staff-wrap { display: none; }
+
+/* ── the sound on the record (src/game/wave.ts): over the lane's left side, past the beat numbers… ── */
+.wave-strip { position: absolute; z-index: 1; top: 12px; left: 48px; width: 64px; height: calc(100% - 56px); border-radius: 10px; background: rgba(15, 18, 26, .72); border: 1px solid var(--line); pointer-events: none; }
+@media (max-width: 760px) { .wave-strip { top: 8px; left: 28px; width: 40px; height: calc(100% - 52px); } }
+/* …and beside the lane where the window has room for it (without, or with, the session card). */
+@media (min-width: 920px) and (max-width: 1099.98px), (min-width: 1220px) {
+  .wave-strip { top: 0; left: -76px; height: 100%; background: var(--lane); }
+}
+
+/* ── previews: a speaker button inside each music and jog sound choice (src/audio/preview.ts) ── */
+.groove-item { position: relative; display: grid; }
+.groove-item .groove { display: grid; }
+.groove-item .groove span { display: flex; align-items: center; justify-content: center; }
+.groove-item:has(.groove-play) .groove span { padding-right: 34px; padding-left: 8px; }
+.groove-play { position: absolute; top: 50%; right: 4px; transform: translateY(-50%); width: 28px; height: 28px; border-radius: 14px; border: 0; padding: 0; background: transparent; color: var(--text-3); display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.groove-play:hover { color: var(--text); background: var(--line); }
+.groove-play.playing { background: var(--blue); color: var(--blue-ink); }
+.groove-play:disabled { opacity: .35; cursor: default; }
+.groove-play:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }

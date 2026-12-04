@@ -52,11 +52,14 @@ export class AudioEngine {
   private beatRun = 0;
   /** How far the record has slipped under the needle, in strokes (see slipNeedle). */
   private slip = 0;
+  /** Where the needle is on the sound, as a sample index. */
+  private needleAt: number;
   /** The next updateVoice() jumps straight to its position (see resetVoice). */
   private fresh = true;
 
   constructor() {
     this.ctx = new AudioContext({ latencyHint: 'interactive' });
+    this.needleAt = CUE_SEC * this.ctx.sampleRate;
     this.master = this.ctx.createGain();
     this.master.gain.value = 0.9;
     this.master.connect(this.ctx.destination);
@@ -87,9 +90,19 @@ export class AudioEngine {
 
   /** A sound's copies for the worklet (copied: the worklet gets its own). */
   private levelsOf(id: string): Float32Array[] {
+    return this.cachedLevels(id).map((l) => l.slice());
+  }
+
+  /** The same copies, not copied again: read only. */
+  private cachedLevels(id: string): Float32Array[] {
     let lv = this.samples.get(id);
     if (!lv) this.samples.set(id, (lv = mipLevels(voiceById(id).make(this.ctx.sampleRate), this.ctx.sampleRate)));
-    return lv.map((l) => l.slice());
+    return lv;
+  }
+
+  /** The sound now on the record (cue included) and where the needle is on it, to draw it. */
+  record(): { data: Float32Array; at: number } {
+    return { data: this.cachedLevels(this.voiceId)[0], at: this.needleAt };
   }
 
   /**
@@ -123,10 +136,11 @@ export class AudioEngine {
     const t = this.ctx.currentTime;
     const sr = this.ctx.sampleRate;
     // The needle may go back over the whole cue (silence) and on to the sound's end.
-    const soundSec = this.levelsOf(this.voiceId)[0].length / sr - CUE_SEC;
+    const soundSec = this.cachedLevels(this.voiceId)[0].length / sr - CUE_SEC;
     const needle = slipNeedle(pos, this.slip, -CUE_SEC / STROKE_SEC, soundSec / STROKE_SEC);
     this.slip = needle.slip;
     const at = (CUE_SEC + needle.at * STROKE_SEC) * sr;
+    this.needleAt = at;
     if (this.fresh) {
       // Jump there in silence; the fader opens from the next frame on.
       this.fresh = false;
@@ -147,6 +161,7 @@ export class AudioEngine {
   resetVoice(): void {
     this.fresh = true;
     this.slip = 0; // the new source starts with the record on the cue
+    this.needleAt = CUE_SEC * this.ctx.sampleRate;
     this.voice?.gain.setTargetAtTime(0, this.ctx.currentTime, 0.004);
   }
 

@@ -6,8 +6,10 @@ import type { Judgement, StrokeResult } from './scoring';
 export const W = 720;
 /** The lane's height follows the space left on the page; this is its smallest. */
 const MIN_H = 320;
-/** Room under the hit line, for the trail you just drew and the column labels. */
-const BELOW_HIT = 90;
+/** Room under the hit line (about two and a half beats), for the trail you just drew and the column labels. */
+const BELOW_HIT = 270;
+/** On a short lane that room is capped at this part of the height, to keep the notes ahead in view. */
+const BELOW_HIT_MAX_PART = 0.4;
 /** Beats of music visible above the hit line, whatever the lane's height. */
 const BEATS_AHEAD = 6;
 /** Zoom limits: notes stay readable on a short lane and don't spread out too far on a tall one. */
@@ -103,7 +105,7 @@ export class Lane {
   /** Logical height (the logical width is always W). */
   private h = 440;
   private get hitY() {
-    return this.h - BELOW_HIT;
+    return this.h - Math.min(BELOW_HIT, this.h * BELOW_HIT_MAX_PART);
   }
   /** Trail x for each sample (same index as the samples), before snapping. */
   private trailX: number[] = [];
@@ -143,7 +145,7 @@ export class Lane {
   visibleRange(bpm: number) {
     const pxPerBeat = Math.min(PX_PER_BEAT_MAX, Math.max(PX_PER_BEAT_MIN, this.hitY / BEATS_AHEAD));
     const pps = (pxPerBeat * bpm) / 60;
-    return { future: this.hitY / pps, past: BELOW_HIT / pps, pps };
+    return { future: this.hitY / pps, past: (this.h - this.hitY) / pps, pps };
   }
 
   /** The tempo changed: every song time is now `f` times what it was. */
